@@ -1,56 +1,74 @@
+/**
+ * Zetamac-style arithmetic drill (own implementation).
+ * Default game: + and − over [2,100]×[2,100], × and ÷ over [2,12]×[2,100].
+ * Subtraction is addition in reverse, division is multiplication in reverse,
+ * so answers are always positive integers.
+ */
 export type Op = '+' | '−' | '×' | '÷'
 export const OPS: Op[] = ['+', '−', '×', '÷']
 export const OP_NAME: Record<Op, string> = { '+': 'Addition', '−': 'Subtraction', '×': 'Multiplication', '÷': 'Division' }
 
+export type Range = [number, number]
+
 export interface DrillConfig {
   durationSec: number
   ops: Op[]
-  addMin: number
-  addMax: number
-  mulMin: number
-  mulMax: number
-  /** Second factor range for × and ÷ (Zetamac default 2–100). */
-  mul2Min: number
-  mul2Max: number
+  add: { a: Range; b: Range }
+  mul: { a: Range; b: Range }
 }
 
 export const DEFAULT_CONFIG: DrillConfig = {
   durationSec: 120,
-  ops: [...OPS],
-  addMin: 2,
-  addMax: 100,
-  mulMin: 2,
-  mulMax: 12,
-  mul2Min: 2,
-  mul2Max: 100,
+  ops: ['+', '−', '×', '÷'],
+  add: { a: [2, 100], b: [2, 100] },
+  mul: { a: [2, 12], b: [2, 100] },
 }
 
 export interface Problem {
-  a: number
-  b: number
-  op: Op
+  text: string
   answer: number
+  op: Op
 }
 
-const rint = (min: number, max: number) => min + Math.floor(Math.random() * (max - min + 1))
+const rand = ([min, max]: Range) => min + Math.floor(Math.random() * (max - min + 1))
 
-/** Zetamac rules: − is the inverse of +, ÷ is the inverse of ×. */
-export function nextProblem(cfg: DrillConfig, prev?: Problem): Problem {
-  for (let i = 0; i < 10; i++) {
-    const op = cfg.ops[rint(0, cfg.ops.length - 1)]
-    let p: Problem
-    if (op === '+' || op === '−') {
-      const x = rint(cfg.addMin, cfg.addMax)
-      const y = rint(cfg.addMin, cfg.addMax)
-      p = op === '+' ? { a: x, b: y, op, answer: x + y } : { a: x + y, b: x, op, answer: y }
-    } else {
-      const x = rint(cfg.mulMin, cfg.mulMax)
-      const y = rint(cfg.mul2Min, cfg.mul2Max)
-      p = op === '×' ? { a: x, b: y, op, answer: x * y } : { a: x * y, b: x, op, answer: y }
+export function nextProblem(cfg: DrillConfig): Problem {
+  const op = cfg.ops[Math.floor(Math.random() * cfg.ops.length)]
+  switch (op) {
+    case '+': {
+      const a = rand(cfg.add.a), b = rand(cfg.add.b)
+      return { op, text: `${a} + ${b}`, answer: a + b }
     }
-    if (!prev || prev.a !== p.a || prev.b !== p.b || prev.op !== p.op) return p
+    case '−': {
+      const a = rand(cfg.add.a), b = rand(cfg.add.b)
+      return { op, text: `${a + b} − ${a}`, answer: b }
+    }
+    case '×': {
+      const a = rand(cfg.mul.a), b = rand(cfg.mul.b)
+      return { op, text: `${a} × ${b}`, answer: a * b }
+    }
+    case '÷': {
+      const a = rand(cfg.mul.a), b = rand(cfg.mul.b)
+      return { op, text: `${a * b} ÷ ${a}`, answer: b }
+    }
   }
-  return { a: 2, b: 2, op: '+', answer: 4 }
+}
+
+/** Strict: digits with an optional leading minus; whitespace never validates. */
+export function isCorrect(input: string, p: Problem): boolean {
+  return /^-?\d+$/.test(input) && Number(input) === p.answer
+}
+
+/** Keep only digits and a single leading "-". */
+export function sanitizeAnswer(value: string): string {
+  const neg = value.trimStart().startsWith('-')
+  return (neg ? '-' : '') + value.replace(/\D/g, '')
+}
+
+export function validRanges(cfg: DrillConfig) {
+  const ok = ([lo, hi]: Range) => Number.isInteger(lo) && Number.isInteger(hi) && lo >= 0 && lo <= hi
+  const mulOk = ok(cfg.mul.a) && ok(cfg.mul.b) && cfg.mul.a[0] > 0 // ÷ by zero guard
+  return ok(cfg.add.a) && ok(cfg.add.b) && mulOk
 }
 
 export interface SolvedProblem extends Problem {
@@ -58,22 +76,37 @@ export interface SolvedProblem extends Problem {
   mistake: boolean
 }
 
-export function opStats(solved: SolvedProblem[]) {
+export interface OpStat {
+  op: Op
+  count: number
+  /** Average seconds per correct answer (0 when count = 0). */
+  avgSec: number
+}
+
+export function opStats(solved: SolvedProblem[]): OpStat[] {
   return OPS.map((op) => {
     const list = solved.filter((s) => s.op === op)
-    const avg = list.length ? list.reduce((n, s) => n + s.ms, 0) / list.length / 1000 : 0
-    return { op, count: list.length, avg }
+    const avgSec = list.length ? +(list.reduce((n, s) => n + s.ms, 0) / list.length / 1000).toFixed(2) : 0
+    return { op, count: list.length, avgSec }
   })
 }
 
+const CONFIG_KEY = 'quant-prep:ui:drill-config:v2'
+const isRange = (r: unknown): r is Range => Array.isArray(r) && r.length === 2 && r.every((n) => Number.isInteger(n))
+
 export function loadConfig(): DrillConfig {
   try {
-    const raw = localStorage.getItem('quant-prep:ui:drill-config')
+    const raw = localStorage.getItem(CONFIG_KEY)
     if (!raw) return DEFAULT_CONFIG
-    const c = { ...DEFAULT_CONFIG, ...JSON.parse(raw) } as DrillConfig
-    c.ops = c.ops.filter((o) => OPS.includes(o))
-    if (!c.ops.length) c.ops = [...OPS]
-    return c
+    const c = JSON.parse(raw) as Partial<DrillConfig>
+    const cfg: DrillConfig = {
+      durationSec: [30, 60, 120, 180].includes(c.durationSec as number) ? (c.durationSec as number) : 120,
+      ops: Array.isArray(c.ops) ? OPS.filter((o) => c.ops!.includes(o)) : [...OPS],
+      add: isRange(c.add?.a) && isRange(c.add?.b) ? { a: c.add.a, b: c.add.b } : DEFAULT_CONFIG.add,
+      mul: isRange(c.mul?.a) && isRange(c.mul?.b) ? { a: c.mul.a, b: c.mul.b } : DEFAULT_CONFIG.mul,
+    }
+    if (!cfg.ops.length) cfg.ops = [...OPS]
+    return validRanges(cfg) ? cfg : DEFAULT_CONFIG
   } catch {
     return DEFAULT_CONFIG
   }
@@ -81,7 +114,7 @@ export function loadConfig(): DrillConfig {
 
 export function saveConfig(c: DrillConfig) {
   try {
-    localStorage.setItem('quant-prep:ui:drill-config', JSON.stringify(c))
+    localStorage.setItem(CONFIG_KEY, JSON.stringify(c))
   } catch {
     /* storage unavailable: keep in memory */
   }

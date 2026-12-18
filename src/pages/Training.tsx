@@ -1,7 +1,7 @@
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react'
 import { format, subDays } from 'date-fns'
 import { CartesianGrid, Line, LineChart, ReferenceLine, ResponsiveContainer, Tooltip, XAxis, YAxis } from 'recharts'
-import { Check, Clock, Play, RotateCcw, Trophy, X, Zap } from 'lucide-react'
+import { Check, Clock, ExternalLink, Play, Plus, RotateCcw, Trophy, X, Zap } from 'lucide-react'
 import { EmptyState } from '@/components/EmptyState'
 import { StatCard } from '@/components/StatCard'
 import { Badge } from '@/components/ui/badge'
@@ -14,15 +14,19 @@ import { useToast } from '@/components/ui/toast-context'
 import { useData } from '@/data/hooks'
 import type { DrillScore } from '@/data/types'
 import {
+  isCorrect,
   loadConfig,
   nextProblem,
   OP_NAME,
   OPS,
   opStats,
+  sanitizeAnswer,
   saveConfig,
+  validRanges,
   type DrillConfig,
   type Op,
   type Problem,
+  type Range,
   type SolvedProblem,
 } from '@/lib/drill'
 import { cn, uid } from '@/lib/utils'
@@ -31,6 +35,7 @@ import * as DialogPrimitive from '@radix-ui/react-dialog'
 const GOAL = 50
 const GOAL_RUNS = 5
 const ZETAMAC_MILESTONE = 'ms-zetamac-50'
+const ZETAMAC_URL = 'https://arithmetic.zetamac.com'
 
 type Phase = 'setup' | 'running' | 'done'
 
@@ -61,6 +66,21 @@ export default function TrainingPage() {
   const inputRef = useRef<HTMLInputElement>(null)
 
   const best = data.drills.reduce((m, d) => Math.max(m, d.score), 0)
+
+  /** Saves a run (built-in or logged from zetamac.com) and checks the roadmap milestone. */
+  const recordScore = useCallback(
+    (run: DrillScore) => {
+      upsert('drills', run)
+      // Roadmap: 50+ on 5 runs in a row (both sources count) checks the milestone.
+      const streak = goalStreak([...data.drills, run])
+      const ms = data.milestones.find((m) => m.id === ZETAMAC_MILESTONE)
+      if (streak >= GOAL_RUNS && ms && !ms.done) {
+        upsert('milestones', { ...ms, done: true, doneAt: new Date().toISOString() })
+        toast({ title: `Milestone unlocked: ${ms.title}`, description: 'Checked on your roadmap', tone: 'milestone' })
+      }
+    },
+    [upsert, data.drills, data.milestones, toast],
+  )
 
   const updateConfig = (patch: Partial<DrillConfig>) => {
     const next = { ...config, ...patch }
@@ -108,17 +128,17 @@ export default function TrainingPage() {
   useEffect(() => {
     if (phase !== 'done' || result) return
     const score = solved.length
-    const run: DrillScore = { id: uid('d-'), date: new Date().toISOString(), score, durationSec: config.durationSec, ops: config.ops }
-    upsert('drills', run)
     setResult({ score, prevBest: best, solved })
-    // Roadmap: 50+ on 5 runs in a row checks the milestone.
-    const streak = goalStreak([...data.drills, run])
-    const ms = data.milestones.find((m) => m.id === ZETAMAC_MILESTONE)
-    if (streak >= GOAL_RUNS && ms && !ms.done) {
-      upsert('milestones', { ...ms, done: true, doneAt: new Date().toISOString() })
-      toast({ title: `Milestone unlocked: ${ms.title}`, description: 'Checked on your roadmap', tone: 'milestone' })
-    }
-  }, [phase, result, solved, config, upsert, best, data.drills, data.milestones, toast])
+    recordScore({
+      id: uid('d-'),
+      date: new Date().toISOString(),
+      score,
+      durationSec: config.durationSec,
+      ops: config.ops,
+      source: 'builtin',
+      opStats: opStats(solved),
+    })
+  }, [phase, result, solved, config, best, recordScore])
 
   // Keyboard: Space to start, Esc to quit
   useEffect(() => {
@@ -140,12 +160,13 @@ export default function TrainingPage() {
   }, [phase])
 
   const onInput = (value: string) => {
-    const clean = value.replace(/[^\d-]/g, '')
+    // Checked on every keystroke: correct → next problem, wrong input is never penalised.
+    const clean = sanitizeAnswer(value)
     setInput(clean)
-    if (clean === String(problem.answer)) {
+    if (isCorrect(clean, problem)) {
       const ms = performance.now() - shownAt.current
       setSolved((s) => [...s, { ...problem, ms, mistake: mistake.current }])
-      setProblem((p) => nextProblem(config, p))
+      setProblem(nextProblem(config))
       setInput('')
       mistake.current = false
       shownAt.current = performance.now()
@@ -158,7 +179,7 @@ export default function TrainingPage() {
     <div className="grid flex-1 grid-cols-1 gap-6 xl:grid-cols-[minmax(0,640fr)_minmax(0,632fr)]">
       {phase === 'setup' ? (
         <>
-          <SetupCard config={config} onChange={updateConfig} onStart={start} />
+          <SetupCard config={config} onChange={updateConfig} onStart={start} onLogZetamac={recordScore} />
           <HistoryCard />
         </>
       ) : (
@@ -190,22 +211,20 @@ function SetupCard({
   config,
   onChange,
   onStart,
+  onLogZetamac,
 }: {
   config: DrillConfig
   onChange: (p: Partial<DrillConfig>) => void
   onStart: () => void
+  onLogZetamac: (run: DrillScore) => void
 }) {
   const toggleOp = (op: Op) =>
     onChange({ ops: config.ops.includes(op) ? config.ops.filter((o) => o !== op) : OPS.filter((o) => o === op || config.ops.includes(o)) })
-  const num = (v: string, fallback: number) => {
-    const n = parseInt(v, 10)
-    return Number.isFinite(n) ? Math.max(0, Math.min(9999, n)) : fallback
-  }
 
   return (
     <Card className="flex min-w-0 flex-col gap-5 p-6 sm:p-8">
       <Badge tone="soft" className="self-start">
-        Arithmetic drill · Zetamac-style
+        Zetamac-style arithmetic drill
       </Badge>
       <div>
         <h1 className="text-[32px] font-medium leading-[1.15] tracking-[-1px]">Mental math</h1>
@@ -249,30 +268,27 @@ function SetupCard({
         {config.ops.length === 0 && <p className="text-xs text-danger">Pick at least one operation.</p>}
       </div>
       <div className="grid grid-cols-1 gap-3 sm:grid-cols-2">
-        <fieldset className="flex flex-col gap-2">
-          <legend className="mb-2 text-xs text-txt-secondary">Add / Sub range</legend>
-          <div className="flex items-center gap-2">
-            <Input aria-label="Addition min" inputMode="numeric" value={config.addMin} onChange={(e) => onChange({ addMin: num(e.target.value, 2) })} />
-            <span className="text-txt-tertiary">–</span>
-            <Input aria-label="Addition max" inputMode="numeric" value={config.addMax} onChange={(e) => onChange({ addMax: num(e.target.value, 100) })} />
-          </div>
-        </fieldset>
-        <fieldset className="flex flex-col gap-2">
-          <legend className="mb-2 text-xs text-txt-secondary">Mul / Div range</legend>
-          <div className="flex items-center gap-1.5">
-            <Input className="px-2 text-center" aria-label="Multiplication first factor min" inputMode="numeric" value={config.mulMin} onChange={(e) => onChange({ mulMin: num(e.target.value, 2) })} />
-            <span className="text-txt-tertiary">–</span>
-            <Input className="px-2 text-center" aria-label="Multiplication first factor max" inputMode="numeric" value={config.mulMax} onChange={(e) => onChange({ mulMax: num(e.target.value, 12) })} />
-            <span className="text-txt-tertiary">×</span>
-            <Input className="px-2 text-center" aria-label="Multiplication second factor max" inputMode="numeric" value={config.mul2Max} onChange={(e) => onChange({ mul2Max: num(e.target.value, 100) })} />
-          </div>
-        </fieldset>
+        <RangeFields
+          legend="Add / Sub range"
+          symbol="+"
+          a={config.add.a}
+          b={config.add.b}
+          onChange={(a, b) => onChange({ add: { a, b } })}
+        />
+        <RangeFields
+          legend="Mul / Div range"
+          symbol="×"
+          a={config.mul.a}
+          b={config.mul.b}
+          onChange={(a, b) => onChange({ mul: { a, b } })}
+        />
       </div>
+      {!validRanges(config) && <p className="-mt-2 text-xs text-danger">Each range needs min ≤ max (and × factors above 0).</p>}
       <div className="flex-1" />
       <Button
         variant="dark"
         className="min-h-14 w-full text-[15px]"
-        disabled={!config.ops.length || config.addMin > config.addMax || config.mulMin > config.mulMax || config.mul2Min > config.mul2Max}
+        disabled={!config.ops.length || !validRanges(config)}
         onClick={onStart}
       >
         <Play /> Start drill · {config.durationSec} s
@@ -280,7 +296,83 @@ function SetupCard({
       <p className="-mt-2 text-center text-xs text-txt-tertiary">
         Press <kbd className="rounded-md border border-border px-1.5 py-0.5 text-ink">Space</kbd> to start
       </p>
+      <ZetamacLog onLog={onLogZetamac} />
     </Card>
+  )
+}
+
+function RangeFields({
+  legend,
+  symbol,
+  a,
+  b,
+  onChange,
+}: {
+  legend: string
+  symbol: string
+  a: Range
+  b: Range
+  onChange: (a: Range, b: Range) => void
+}) {
+  const parse = (v: string) => {
+    const n = parseInt(v.replace(/\D/g, ''), 10)
+    return Number.isFinite(n) ? Math.min(9999, n) : 0
+  }
+  const box = (label: string, value: number, set: (n: number) => void) => (
+    <Input className="h-11 px-1 text-center" aria-label={`${legend}: ${label}`} inputMode="numeric" value={value} onChange={(e) => set(parse(e.target.value))} />
+  )
+  return (
+    <fieldset className="flex min-w-0 flex-col gap-2">
+      <legend className="mb-2 text-xs text-txt-secondary">{legend}</legend>
+      <div className="grid grid-cols-[1fr_auto_1fr_auto_1fr_auto_1fr] items-center gap-1">
+        {box('first operand min', a[0], (n) => onChange([n, a[1]], b))}
+        <span className="text-txt-tertiary">–</span>
+        {box('first operand max', a[1], (n) => onChange([a[0], n], b))}
+        <span className="px-0.5 text-txt-secondary">{symbol}</span>
+        {box('second operand min', b[0], (n) => onChange(a, [n, b[1]]))}
+        <span className="text-txt-tertiary">–</span>
+        {box('second operand max', b[1], (n) => onChange(a, [b[0], n]))}
+      </div>
+    </fieldset>
+  )
+}
+
+/** Play on the real site, then log the score so history and the roadmap count it. */
+function ZetamacLog({ onLog }: { onLog: (run: DrillScore) => void }) {
+  const toast = useToast()
+  const [value, setValue] = useState('')
+  const score = /^\d{1,3}$/.test(value) ? Number(value) : NaN
+  const valid = Number.isInteger(score) && score >= 0 && score <= 300
+  const submit = (e: React.FormEvent) => {
+    e.preventDefault()
+    if (!valid) return
+    onLog({ id: uid('d-'), date: new Date().toISOString(), score, durationSec: 120, ops: [...OPS], source: 'zetamac' })
+    toast({ title: 'Zetamac score logged', description: `${score} · counts toward history and the roadmap` })
+    setValue('')
+  }
+  return (
+    <div className="flex flex-col gap-3 border-t border-border pt-5">
+      <div className="flex flex-wrap items-center justify-between gap-2">
+        <p className="text-[13px] font-medium">Played on the original site?</p>
+        <Button asChild variant="secondary" size="sm">
+          <a href={ZETAMAC_URL} target="_blank" rel="noopener noreferrer">
+            Play on zetamac.com <ExternalLink />
+          </a>
+        </Button>
+      </div>
+      <form onSubmit={submit} className="flex gap-2">
+        <Input
+          aria-label="Log a Zetamac score"
+          inputMode="numeric"
+          placeholder="Log a Zetamac score (120 s default game)"
+          value={value}
+          onChange={(e) => setValue(e.target.value.replace(/\D/g, '').slice(0, 3))}
+        />
+        <Button type="submit" disabled={!valid} className="min-h-12">
+          <Plus /> Log
+        </Button>
+      </form>
+    </div>
   )
 }
 
@@ -331,7 +423,7 @@ function RunningCard({
       <div className="flex flex-1 flex-col items-center justify-center gap-6">
         <p className="text-xs text-ink-muted">Problem {solved.length + 1}</p>
         <p className="tabular text-center text-[56px] font-medium leading-none tracking-[-2px] sm:text-[88px]" aria-live="polite">
-          {problem.a} {problem.op} {problem.b} =
+          {problem.text} =
         </p>
         <input
           ref={inputRef}
@@ -348,7 +440,7 @@ function RunningCard({
         {solved.slice(-4).map((s, i) => (
           <span key={`${solved.length}-${i}`} className="tabular inline-flex items-center gap-1.5 rounded-full bg-ink-soft px-3 py-1.5 text-xs text-ink-muted">
             <Check className="size-3.5 text-success" />
-            {s.a} {s.op} {s.b} = {s.answer}
+            {s.text} = {s.answer}
           </span>
         ))}
       </div>
@@ -363,7 +455,7 @@ function PaceSide({ solved, remaining, duration, best }: { solved: SolvedProblem
   const avg = solved.length ? solved.reduce((n, s) => n + s.ms, 0) / solved.length / 1000 : 0
   const slowest = opStats(solved)
     .filter((o) => o.count)
-    .sort((a, b) => b.avg - a.avg)[0]
+    .sort((a, b) => b.avgSec - a.avgSec)[0]
   const streak = Math.min(GOAL_RUNS, goalStreak(data.drills))
   return (
     <aside className="flex min-w-0 flex-col gap-6">
@@ -372,7 +464,7 @@ function PaceSide({ solved, remaining, duration, best }: { solved: SolvedProblem
         <Row label="Projected score" value={projected || '—'} />
         <Row label="Personal best" value={best || '—'} />
         <Row label="Avg time / problem" value={avg ? `${avg.toFixed(1)} s` : '—'} />
-        <Row label="Slowest op" value={slowest ? `${slowest.op} · ${slowest.avg.toFixed(1)} s` : '—'} />
+        <Row label="Slowest op" value={slowest ? `${slowest.op} · ${slowest.avgSec.toFixed(1)} s` : '—'} />
       </Card>
       <GoalCard streak={streak} />
     </aside>
@@ -453,7 +545,7 @@ function ResultsDialog({
                 <div className="h-full rounded-full bg-royal" style={{ width: `${(s.count / maxCount) * 100}%` }} />
               </div>
               <span className="tabular w-16 text-right text-txt-secondary">
-                {s.count} · {s.count ? `${s.avg.toFixed(1)} s` : '—'}
+                {s.count} · {s.count ? `${s.avgSec.toFixed(1)} s` : '—'}
               </span>
             </li>
           ))}
@@ -481,11 +573,11 @@ function Mini({ value, label }: { value: string; label: string }) {
   )
 }
 
-type Range = '7d' | '30d' | 'all'
+type HistoryRange = '7d' | '30d' | 'all'
 
 function HistoryCard() {
   const { data } = useData()
-  const [range, setRange] = useState<Range>('30d')
+  const [range, setRange] = useState<HistoryRange>('30d')
   const sorted = useMemo(() => [...data.drills].sort((a, b) => a.date.localeCompare(b.date)), [data.drills])
   const from = range === 'all' ? '' : subDays(new Date(), range === '7d' ? 7 : 30).toISOString()
   const shown = sorted.filter((d) => d.date >= from)
@@ -563,12 +655,13 @@ function HistoryCard() {
             </span>
           </div>
           <div className="overflow-x-auto rounded-3xl border border-border">
-            <table className="w-full min-w-[420px] text-left text-[13px]">
+            <table className="w-full min-w-[480px] text-left text-[13px]">
               <thead className="bg-subtle text-xs text-txt-secondary">
                 <tr>
                   <th className="px-4 py-3 font-normal">Date</th>
                   <th className="px-4 py-3 font-normal">Score</th>
                   <th className="px-4 py-3 font-normal">Ops</th>
+                  <th className="px-4 py-3 font-normal">Source</th>
                   <th className="px-4 py-3 font-normal">Duration</th>
                 </tr>
               </thead>
@@ -584,6 +677,7 @@ function HistoryCard() {
                         {d.id === best?.id && ' · best'}
                       </td>
                       <td className="px-4 py-3 tracking-[2px]">{(d.ops ?? OPS).join(' ')}</td>
+                      <td className="px-4 py-3 text-txt-secondary">{d.source === 'zetamac' ? 'zetamac.com' : 'Built-in'}</td>
                       <td className="px-4 py-3">{d.durationSec} s</td>
                     </tr>
                   ))}

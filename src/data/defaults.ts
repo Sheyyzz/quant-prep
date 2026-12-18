@@ -167,6 +167,7 @@ export function demoData(today = new Date(), profile: Profile = DEFAULT_PROFILE)
       score: Math.round(22 + i * 0.9 + rand() * 6),
       durationSec: 120,
       ops: ['+', '−', '×', '÷'],
+      source: i % 4 === 3 ? 'zetamac' : 'builtin',
     })
   }
 

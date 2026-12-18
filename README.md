@@ -14,7 +14,7 @@ Recharts and React Router. Design source: [Figma](https://www.figma.com/design/m
 | **Dashboard** | Today's tasks, completed tasks, total hours, weekly hours chart, profile & streak, week strip with a day timeline of sessions, subjects, countdown to applications. |
 | **Calendar** | Month and week views. Create, edit and delete study sessions (title, date, start, end, subject, notes). |
 | **Tasks** | To-do list with subject, due date and priority. Filters: All / Today / Upcoming / Overdue / Completed + subject + priority, sorting, quick add, progress by subject. |
-| **Training** | Zetamac-style mental math (30/60/120/180 s, + − × ÷, configurable ranges). Answers validate automatically. Results dialog, score history chart and recent runs. Five 50+ runs in a row check the “Zetamac 50+” milestone. |
+| **Training** | Zetamac-style arithmetic drill (30/60/120/180 s, + − × ÷, configurable ranges; − and ÷ are + and × in reverse). Answers validate on every keystroke. Results dialog with per-operation breakdown, score history chart and recent runs. A “Play on zetamac.com” link and a field to log scores made there: both sources count in the history and for the “Zetamac 50+” milestone (five 50+ runs in a row). |
 | **Journal** | Log study sessions (date, duration, subject, note). Feeds the dashboard stats. Hours by subject and a 12-week activity heatmap. |
 | **Roadmap** | Checkable milestones Jan–Jul 2027 filtered by track (Green Book, Heard on the Street, Zetamac 50+, NeetCode 150, Natenberg / Shreve, PortSwigger, CTFs, mock interviews…), overall progress, live countdown, custom milestones. |
 | **Settings** | Profile, subjects (add / rename / recolor / delete), JSON export and validated import, load demo data, reset everything (type `RESET`). |

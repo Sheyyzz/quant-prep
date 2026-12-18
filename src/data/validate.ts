@@ -32,7 +32,7 @@ export function validateAppData(input: unknown): ValidationResult {
     checkArray(input, 'sessions', (s) => isStr(s.title) && isISODate(s.date) && isHHmm(s.start) && isHHmm(s.end) && isStr(s.subjectId) && optStr(s.notes)),
     checkArray(input, 'tasks', (t) => isStr(t.title) && ['low', 'medium', 'high'].includes(t.priority as string) && typeof t.done === 'boolean' && (t.dueDate === undefined || isISODate(t.dueDate))),
     checkArray(input, 'logs', (l) => isISODate(l.date) && typeof l.minutes === 'number' && l.minutes >= 0 && isStr(l.subjectId)),
-    checkArray(input, 'drills', (d) => isStr(d.date) && typeof d.score === 'number' && typeof d.durationSec === 'number'),
+    checkArray(input, 'drills', (d) => isStr(d.date) && typeof d.score === 'number' && typeof d.durationSec === 'number' && (d.source === undefined || d.source === 'builtin' || d.source === 'zetamac') && (d.opStats === undefined || Array.isArray(d.opStats))),
     checkArray(input, 'milestones', (m) => isStr(m.title) && /^\d{4}-\d{2}$/.test(String(m.month)) && Array.isArray(m.tracks) && typeof m.done === 'boolean'),
   ].filter(Boolean)
   if (errors.length) return { ok: false, error: errors[0] as string }

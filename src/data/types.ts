@@ -63,9 +63,15 @@ export interface DrillScore {
   date: string // ISO datetime
   score: number
   durationSec: number
-  /** Operations enabled for the run, e.g. ['+', '-', '×', '÷'] */
+  /** Operations enabled for the run, e.g. ['+', '−', '×', '÷'] */
   ops?: string[]
+  /** 'builtin' = played in Quant Prep, 'zetamac' = score logged from arithmetic.zetamac.com */
+  source?: DrillSource
+  /** Per-operation breakdown (built-in runs only). */
+  opStats?: { op: string; count: number; avgSec: number }[]
 }
+
+export type DrillSource = 'builtin' | 'zetamac'
 
 export interface Milestone {
   id: string
