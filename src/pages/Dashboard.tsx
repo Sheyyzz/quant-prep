@@ -65,8 +65,17 @@ function HoursChart() {
   const max = Math.max(4, Math.ceil(Math.max(...points.map((p) => p.hours ?? 0))))
   const todayLabel = points.find((p) => p.isToday)?.day
 
+  const empty = points.every((p) => !p.minutes)
+
   return (
-    <div className="h-[260px] min-h-[220px] w-full flex-1" role="img" aria-label="Hours studied per day this week">
+    <div className="relative h-[260px] min-h-[220px] w-full flex-1" role="img" aria-label="Hours studied per day this week">
+      {empty && (
+        <div className="absolute inset-0 z-10 grid place-items-center">
+          <p className="rounded-full bg-white px-4 py-2 text-[13px] text-txt-secondary shadow-card">
+            No hours logged this week — <Link to="/journal" className="font-medium text-royal hover:underline">log a session</Link>
+          </p>
+        </div>
+      )}
       <ResponsiveContainer width="100%" height="100%">
         <AreaChart data={points} margin={{ top: 12, right: 16, bottom: 0, left: -18 }}>
           <defs>
