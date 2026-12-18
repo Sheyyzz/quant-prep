@@ -4,6 +4,7 @@ import { ComingSoon } from './pages/ComingSoon'
 import CalendarPage from './pages/Calendar'
 import Dashboard from './pages/Dashboard'
 import TasksPage from './pages/Tasks'
+import TrainingPage from './pages/Training'
 
 export default function App() {
   return (
@@ -12,7 +13,7 @@ export default function App() {
         <Route index element={<Dashboard />} />
         <Route path="calendar" element={<CalendarPage />} />
         <Route path="tasks" element={<TasksPage />} />
-        <Route path="training" element={<ComingSoon title="Training" />} />
+        <Route path="training" element={<TrainingPage />} />
         <Route path="journal" element={<ComingSoon title="Journal" />} />
         <Route path="roadmap" element={<ComingSoon title="Roadmap" />} />
         <Route path="settings" element={<ComingSoon title="Settings" />} />

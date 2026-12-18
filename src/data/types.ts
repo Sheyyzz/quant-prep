@@ -63,6 +63,8 @@ export interface DrillScore {
   date: string // ISO datetime
   score: number
   durationSec: number
+  /** Operations enabled for the run, e.g. ['+', '-', '×', '÷'] */
+  ops?: string[]
 }
 
 export interface Milestone {

@@ -159,13 +159,14 @@ export function demoData(today = new Date(), profile: Profile = DEFAULT_PROFILE)
 
   const drills: DrillScore[] = []
   for (let i = 0; i < 24; i++) {
-    const at = subDays(today, 46 - i * 2)
+    const at = subDays(today, 48 - i * 2) // last demo run is 2 days ago
     at.setHours(8 + (i % 10), (i * 7) % 60)
     drills.push({
       id: `demo-d${i}`,
       date: at.toISOString(),
       score: Math.round(22 + i * 0.9 + rand() * 6),
       durationSec: 120,
+      ops: ['+', '−', '×', '÷'],
     })
   }
 
