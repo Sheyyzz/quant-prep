@@ -1,6 +1,7 @@
 import { useCallback, useEffect, useMemo, useRef, useState, type ReactNode } from 'react'
 import { DataContext, type DataContextValue } from './context'
 import { demoData, emptyData } from './defaults'
+import { normalizeAppData } from './normalize'
 import { createStorage } from './storage'
 import type { AppData, CollectionKey, Profile } from './types'
 
@@ -16,7 +17,7 @@ export function DataProvider({ children }: { children: ReactNode }) {
     storage.load().then((stored) => {
       if (!alive) return
       if (stored) {
-        setData(stored)
+        setData(normalizeAppData(stored))
       } else {
         // Preview with demo data until onboarding decides what to keep.
         setData(demoData())

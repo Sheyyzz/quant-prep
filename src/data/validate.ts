@@ -1,4 +1,5 @@
 import { isHHmm, isISODate } from '@/lib/dates'
+import { normalizeAppData, isAutoProgress } from './normalize'
 import { TRACKS, type AppData } from './types'
 
 export type ValidationResult = { ok: true; data: AppData } | { ok: false; error: string }
@@ -33,9 +34,21 @@ export function validateAppData(input: unknown): ValidationResult {
     checkArray(input, 'tasks', (t) => isStr(t.title) && ['low', 'medium', 'high'].includes(t.priority as string) && typeof t.done === 'boolean' && (t.dueDate === undefined || isISODate(t.dueDate))),
     checkArray(input, 'logs', (l) => isISODate(l.date) && typeof l.minutes === 'number' && l.minutes >= 0 && isStr(l.subjectId)),
     checkArray(input, 'drills', (d) => isStr(d.date) && typeof d.score === 'number' && typeof d.durationSec === 'number' && (d.source === undefined || d.source === 'builtin' || d.source === 'zetamac') && (d.opStats === undefined || Array.isArray(d.opStats))),
-    checkArray(input, 'milestones', (m) => isStr(m.title) && /^\d{4}-\d{2}$/.test(String(m.month)) && Array.isArray(m.tracks) && typeof m.done === 'boolean'),
+    checkArray(
+      input,
+      'milestones',
+      (m) =>
+        isStr(m.title) &&
+        /^\d{4}-\d{2}$/.test(String(m.month)) &&
+        Array.isArray(m.tracks) &&
+        m.tracks.every((t) => TRACKS.includes(t as never)) &&
+        typeof m.done === 'boolean' &&
+        (m.order === undefined || typeof m.order === 'number') &&
+        (m.targetDate === undefined || isISODate(m.targetDate)) &&
+        (m.autoProgress === undefined || isAutoProgress(m.autoProgress)),
+    ),
   ].filter(Boolean)
   if (errors.length) return { ok: false, error: errors[0] as string }
 
-  return { ok: true, data: input as unknown as AppData }
+  return { ok: true, data: normalizeAppData(input as unknown as AppData) }
 }

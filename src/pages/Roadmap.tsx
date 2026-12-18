@@ -1,6 +1,7 @@
 import { useEffect, useMemo, useState, type FormEvent } from 'react'
 import { differenceInMinutes, format, parse } from 'date-fns'
-import { Check, Flag, Plus, Trash2 } from 'lucide-react'
+import { ArrowDown, ArrowUp, Check, Flag, Pencil, Plus, RotateCcw, Trash2, Zap } from 'lucide-react'
+import { ConfirmDialog } from '@/components/ConfirmDialog'
 import { EmptyState } from '@/components/EmptyState'
 import { PageHeader } from '@/components/PageHeader'
 import { Badge } from '@/components/ui/badge'
@@ -12,12 +13,13 @@ import { Input, Select, Textarea } from '@/components/ui/input'
 import { Field } from '@/components/ui/label'
 import { Segmented } from '@/components/ui/tabs'
 import { useToast } from '@/components/ui/toast-context'
+import { defaultMilestones } from '@/data/defaults'
 import { useData } from '@/data/hooks'
-import { TRACK_LABEL, TRACKS, type Milestone, type Track } from '@/data/types'
-import { fromISODate } from '@/lib/dates'
+import { sortMilestones } from '@/data/normalize'
+import { TRACK_LABEL, TRACKS, type AutoProgress, type Milestone, type Track } from '@/data/types'
+import { fromISODate, isISODate } from '@/lib/dates'
+import { AUTO_LABEL, autoState } from '@/lib/milestones'
 import { cn, uid } from '@/lib/utils'
-
-const ROADMAP_MONTHS = ['2027-01', '2027-02', '2027-03', '2027-04', '2027-05', '2027-06', '2027-07']
 
 const FOCUS: Record<Track, { label: string; value: string }[]> = {
   trader: [
@@ -53,25 +55,50 @@ function tracksLabel(tracks: Track[]) {
   return tracks.map((t) => TRACK_LABEL[t]).join(' · ')
 }
 
+/** Renumbers a month's milestones 0..n in the given order. */
+function renumber(list: Milestone[]): Milestone[] {
+  return list.map((m, i) => ({ ...m, order: i }))
+}
+
 export default function RoadmapPage() {
-  const { data, upsert, remove } = useData()
+  const { data, upsert, remove, setCollection } = useData()
   const toast = useToast()
   const [track, setTrack] = useState<Track | 'all'>(data.profile.track)
-  const [adding, setAdding] = useState(false)
+  const [editing, setEditing] = useState(false)
+  const [dialog, setDialog] = useState<{ open: boolean; initial?: Milestone }>({ open: false })
+  const [deleting, setDeleting] = useState<Milestone | null>(null)
+  const [confirmReset, setConfirmReset] = useState(false)
 
+  const all = useMemo(() => sortMilestones(data.milestones), [data.milestones])
   const visible = useMemo(
-    () => data.milestones.filter((m) => track === 'all' || m.tracks.length === 0 || m.tracks.includes(track)),
-    [data.milestones, track],
+    () => all.filter((m) => track === 'all' || m.tracks.length === 0 || m.tracks.includes(track)),
+    [all, track],
   )
   const done = visible.filter((m) => m.done).length
   const pct = visible.length ? Math.round((done / visible.length) * 100) : 0
-  const months = [...new Set([...ROADMAP_MONTHS, ...visible.map((m) => m.month)])].sort()
+  const months = [...new Set(visible.map((m) => m.month))].sort()
   const currentMonth = format(new Date(), 'yyyy-MM')
   const firstOpen = months.find((m) => visible.some((x) => x.month === m && !x.done))
+  const span = months.length ? `${monthLabel(months[0], 'MMMM yyyy')} → ${monthLabel(months[months.length - 1], 'MMMM yyyy')}` : 'No milestones'
 
   const toggle = (m: Milestone, v: boolean) => {
     upsert('milestones', { ...m, done: v, doneAt: v ? new Date().toISOString() : undefined })
     if (v) toast({ title: `Milestone unlocked: ${m.title}`, description: 'Checked on your roadmap', tone: 'milestone' })
+  }
+
+  /** Swap with the neighbour in the same month (all tracks, so hidden items keep their place). */
+  const move = (m: Milestone, dir: -1 | 1) => {
+    const monthList = all.filter((x) => x.month === m.month)
+    const i = monthList.findIndex((x) => x.id === m.id)
+    const j = i + dir
+    if (j < 0 || j >= monthList.length) return
+    const reordered = monthList.slice()
+    ;[reordered[i], reordered[j]] = [reordered[j], reordered[i]]
+    const updated = new Map(renumber(reordered).map((x) => [x.id, x]))
+    setCollection(
+      'milestones',
+      data.milestones.map((x) => updated.get(x.id) ?? x),
+    )
   }
 
   return (
@@ -79,17 +106,35 @@ export default function RoadmapPage() {
       <Card className="flex min-w-0 flex-col gap-5">
         <PageHeader
           title="Roadmap"
-          subtitle={`January → July 2027 · ${done} of ${visible.length} milestones done`}
+          subtitle={`${span} · ${done} of ${visible.length} milestones done`}
           actions={
-            <Segmented
-              ariaLabel="Track"
-              className="max-w-full overflow-x-auto bg-subtle"
-              value={track}
-              onChange={setTrack}
-              options={[{ value: 'all' as const, label: 'All' }, ...TRACKS.map((t) => ({ value: t, label: TRACK_LABEL[t] }))]}
-            />
+            <>
+              <Segmented
+                ariaLabel="Track"
+                className="max-w-full overflow-x-auto bg-subtle"
+                value={track}
+                onChange={setTrack}
+                options={[{ value: 'all' as const, label: 'All' }, ...TRACKS.map((t) => ({ value: t, label: TRACK_LABEL[t] }))]}
+              />
+              <Button variant={editing ? 'primary' : 'secondary'} onClick={() => setEditing((e) => !e)} aria-pressed={editing}>
+                {editing ? <Check /> : <Pencil />} {editing ? 'Done' : 'Edit'}
+              </Button>
+            </>
           }
         />
+        {editing && (
+          <div className="flex flex-wrap items-center justify-between gap-2 rounded-2xl bg-royal-50 p-3 pl-4">
+            <p className="text-[13px] text-royal">Edit mode — add, edit, reorder or delete milestones.</p>
+            <div className="flex flex-wrap gap-2">
+              <Button size="sm" variant="ghost" className="text-danger hover:bg-danger-soft" onClick={() => setConfirmReset(true)}>
+                <RotateCcw /> Reset to default roadmap
+              </Button>
+              <Button size="sm" onClick={() => setDialog({ open: true })}>
+                <Plus /> Add milestone
+              </Button>
+            </div>
+          </div>
+        )}
         <div className="flex items-center gap-4">
           <div className="h-2 flex-1 overflow-hidden rounded-full bg-royal-50" role="progressbar" aria-valuenow={pct} aria-valuemin={0} aria-valuemax={100} aria-label="Roadmap progress">
             <div className="h-full rounded-full bg-royal transition-[width] duration-500" style={{ width: `${pct}%` }} />
@@ -99,22 +144,27 @@ export default function RoadmapPage() {
         </div>
 
         {visible.length === 0 ? (
-          <EmptyState icon={Flag} title="No milestones" description="Add a custom milestone to start planning." />
+          <EmptyState
+            icon={Flag}
+            title="No milestones"
+            description={data.milestones.length ? 'Nothing for this track yet.' : 'Add a milestone or reset to the default roadmap.'}
+            action={
+              <Button size="sm" onClick={() => setDialog({ open: true })}>
+                <Plus /> Add milestone
+              </Button>
+            }
+          />
         ) : (
           <ol className="relative flex flex-col">
             {months.map((month, i) => {
               const items = visible.filter((m) => m.month === month)
-              const allDone = items.length > 0 && items.every((m) => m.done)
+              const monthAll = all.filter((m) => m.month === month)
+              const allDone = items.every((m) => m.done)
               const inProgress = !allDone && (month === firstOpen || month === currentMonth)
               const last = i === months.length - 1
               return (
                 <li key={month} className="relative pb-6 pl-10 last:pb-0">
-                  {!last && (
-                    <span
-                      aria-hidden
-                      className={cn('absolute left-[9px] top-6 h-full w-0.5', allDone ? 'bg-royal' : 'bg-border')}
-                    />
-                  )}
+                  {!last && <span aria-hidden className={cn('absolute left-[9px] top-6 h-full w-0.5', allDone ? 'bg-royal' : 'bg-border')} />}
                   <span
                     aria-hidden
                     className={cn(
@@ -128,43 +178,25 @@ export default function RoadmapPage() {
                     {monthLabel(month)}
                     {inProgress && <Badge>In progress</Badge>}
                   </h2>
-                  {items.length === 0 ? (
-                    <p className="text-[13px] text-txt-tertiary">No milestones for this track.</p>
-                  ) : (
-                    <div className="flex flex-col gap-2">
-                      {items.map((m) => (
-                        <div
+                  <div className="flex flex-col gap-2">
+                    {items.map((m) => {
+                      const idx = monthAll.findIndex((x) => x.id === m.id)
+                      return (
+                        <MilestoneRow
                           key={m.id}
-                          className={cn(
-                            'flex items-center gap-4 rounded-2xl border px-4 py-3.5 transition-colors sm:px-5',
-                            m.done ? 'border-royal-200 bg-royal-50' : 'border-border bg-white',
-                          )}
-                        >
-                          <Checkbox checked={m.done} onCheckedChange={(v) => toggle(m, v === true)} aria-label={`Mark “${m.title}” as ${m.done ? 'not done' : 'done'}`} />
-                          <div className="min-w-0 flex-1">
-                            <p className="text-[15px] font-medium">{m.title}</p>
-                            {m.description && <p className="text-xs text-txt-secondary">{m.description}</p>}
-                          </div>
-                          <span className="hidden shrink-0 text-xs text-royal sm:inline">{tracksLabel(m.tracks)}</span>
-                          {m.done ? <Badge tone="success">Done</Badge> : <Badge tone="neutral">{monthLabel(m.month, 'MMM')}</Badge>}
-                          {m.id.startsWith('ms-custom') && (
-                            <Button
-                              variant="ghost"
-                              size="iconSm"
-                              aria-label={`Delete “${m.title}”`}
-                              className="text-txt-secondary hover:text-danger"
-                              onClick={() => {
-                                remove('milestones', m.id)
-                                toast({ title: 'Milestone removed', tone: 'error', action: { label: 'Undo', onClick: () => upsert('milestones', m) } })
-                              }}
-                            >
-                              <Trash2 />
-                            </Button>
-                          )}
-                        </div>
-                      ))}
-                    </div>
-                  )}
+                          m={m}
+                          editing={editing}
+                          canUp={idx > 0}
+                          canDown={idx < monthAll.length - 1}
+                          onToggle={(v) => toggle(m, v)}
+                          onUp={() => move(m, -1)}
+                          onDown={() => move(m, 1)}
+                          onEdit={() => setDialog({ open: true, initial: m })}
+                          onDelete={() => setDeleting(m)}
+                        />
+                      )
+                    })}
+                  </div>
                 </li>
               )
             })}
@@ -181,12 +213,111 @@ export default function RoadmapPage() {
               <p className="text-[13px] font-medium">{f.value}</p>
             </div>
           ))}
-          <Button variant="secondary" onClick={() => setAdding(true)}>
+          <Button variant="secondary" onClick={() => setDialog({ open: true })}>
             <Plus /> Add custom milestone
           </Button>
         </Card>
       </aside>
-      <MilestoneDialog open={adding} onOpenChange={setAdding} defaultTrack={track} />
+      <MilestoneDialog
+        open={dialog.open}
+        initial={dialog.initial}
+        defaultTrack={track}
+        onOpenChange={(o) => setDialog((d) => ({ ...d, open: o }))}
+      />
+      <ConfirmDialog
+        open={!!deleting}
+        onOpenChange={(o) => !o && setDeleting(null)}
+        title="Delete this milestone?"
+        description={deleting ? `“${deleting.title}” (${monthLabel(deleting.month)}) will be removed from your roadmap.` : undefined}
+        confirmLabel="Delete milestone"
+        onConfirm={() => {
+          if (!deleting) return
+          const m = deleting
+          remove('milestones', m.id)
+          toast({ title: 'Milestone deleted', tone: 'error', action: { label: 'Undo', onClick: () => upsert('milestones', m) } })
+        }}
+      />
+      <ConfirmDialog
+        open={confirmReset}
+        onOpenChange={setConfirmReset}
+        title="Reset to the default roadmap?"
+        description="Your custom milestones, edits, order and checks are replaced by the default January → July 2027 list."
+        confirmLabel="Reset roadmap"
+        onConfirm={() => {
+          const previous = data.milestones
+          setCollection('milestones', defaultMilestones())
+          toast({ title: 'Roadmap reset', action: { label: 'Undo', onClick: () => setCollection('milestones', previous) } })
+        }}
+      />
+    </div>
+  )
+}
+
+function MilestoneRow({
+  m,
+  editing,
+  canUp,
+  canDown,
+  onToggle,
+  onUp,
+  onDown,
+  onEdit,
+  onDelete,
+}: {
+  m: Milestone
+  editing: boolean
+  canUp: boolean
+  canDown: boolean
+  onToggle: (v: boolean) => void
+  onUp: () => void
+  onDown: () => void
+  onEdit: () => void
+  onDelete: () => void
+}) {
+  const { data } = useData()
+  const auto = autoState(m.autoProgress, data)
+  return (
+    <div
+      className={cn(
+        'flex items-center gap-3 rounded-2xl border px-4 py-3.5 transition-colors sm:gap-4 sm:px-5',
+        m.done ? 'border-royal-200 bg-royal-50' : 'border-border bg-white',
+      )}
+    >
+      <Checkbox checked={m.done} onCheckedChange={(v) => onToggle(v === true)} aria-label={`Mark “${m.title}” as ${m.done ? 'not done' : 'done'}`} />
+      <div className="min-w-0 flex-1">
+        <p className="text-[15px] font-medium">{m.title}</p>
+        {m.description && <p className="text-xs text-txt-secondary">{m.description}</p>}
+        {auto && !m.done && (
+          <div className="mt-2 flex items-center gap-2" title={AUTO_LABEL[m.autoProgress ?? 'none']}>
+            <Zap className="size-3.5 shrink-0 text-royal" aria-hidden />
+            <div className="h-1.5 w-full max-w-[200px] overflow-hidden rounded-full bg-royal-50">
+              <div className="h-full rounded-full bg-royal" style={{ width: `${auto.ratio * 100}%` }} />
+            </div>
+            <span className="tabular whitespace-nowrap text-xs text-txt-secondary">{auto.label}</span>
+          </div>
+        )}
+      </div>
+      {m.targetDate && !m.done && (
+        <span className="hidden shrink-0 text-xs text-txt-secondary md:inline">by {format(fromISODate(m.targetDate), 'MMM d')}</span>
+      )}
+      <span className="hidden shrink-0 text-xs text-royal sm:inline">{tracksLabel(m.tracks)}</span>
+      {!editing && (m.done ? <Badge tone="success">Done</Badge> : <Badge tone="neutral">{monthLabel(m.month, 'MMM')}</Badge>)}
+      {editing && (
+        <div className="flex shrink-0 items-center">
+          <Button variant="ghost" size="iconSm" aria-label={`Move “${m.title}” up`} disabled={!canUp} onClick={onUp}>
+            <ArrowUp />
+          </Button>
+          <Button variant="ghost" size="iconSm" aria-label={`Move “${m.title}” down`} disabled={!canDown} onClick={onDown}>
+            <ArrowDown />
+          </Button>
+          <Button variant="ghost" size="iconSm" aria-label={`Edit “${m.title}”`} onClick={onEdit}>
+            <Pencil />
+          </Button>
+          <Button variant="ghost" size="iconSm" aria-label={`Delete “${m.title}”`} className="text-txt-secondary hover:text-danger" onClick={onDelete}>
+            <Trash2 />
+          </Button>
+        </div>
+      )}
     </div>
   )
 }
@@ -222,58 +353,99 @@ function Countdown({ target }: { target: string }) {
   )
 }
 
-function MilestoneDialog({ open, onOpenChange, defaultTrack }: { open: boolean; onOpenChange: (o: boolean) => void; defaultTrack: Track | 'all' }) {
+function MilestoneDialog({
+  open,
+  initial,
+  defaultTrack,
+  onOpenChange,
+}: {
+  open: boolean
+  initial?: Milestone
+  defaultTrack: Track | 'all'
+  onOpenChange: (o: boolean) => void
+}) {
   return (
     <Dialog open={open} onOpenChange={onOpenChange}>
-      <DialogContent className="max-w-[480px]">
-        {open && <MilestoneForm defaultTrack={defaultTrack} onDone={() => onOpenChange(false)} />}
+      <DialogContent className="max-w-[520px]">
+        {open && <MilestoneForm initial={initial} defaultTrack={defaultTrack} onDone={() => onOpenChange(false)} />}
       </DialogContent>
     </Dialog>
   )
 }
 
-function MilestoneForm({ defaultTrack, onDone }: { defaultTrack: Track | 'all'; onDone: () => void }) {
-  const { upsert } = useData()
+const AUTO_OPTIONS: AutoProgress[] = ['none', 'zetamac50', 'book:green-book']
+
+function MilestoneForm({ initial, defaultTrack, onDone }: { initial?: Milestone; defaultTrack: Track | 'all'; onDone: () => void }) {
+  const { data, upsert } = useData()
   const toast = useToast()
-  const [title, setTitle] = useState('')
-  const [description, setDescription] = useState('')
-  const [month, setMonth] = useState(() => {
-    const m = format(new Date(), 'yyyy-MM')
-    return ROADMAP_MONTHS.includes(m) ? m : ROADMAP_MONTHS[0]
-  })
-  const [tracks, setTracks] = useState<Track[]>(defaultTrack === 'all' ? [] : [defaultTrack])
-  const [error, setError] = useState('')
+  const editing = !!initial
+  const [title, setTitle] = useState(initial?.title ?? '')
+  const [description, setDescription] = useState(initial?.description ?? '')
+  const [month, setMonth] = useState(initial?.month ?? '2027-01')
+  const [targetDate, setTargetDate] = useState(initial?.targetDate ?? '')
+  const [tracks, setTracks] = useState<Track[]>(initial ? initial.tracks : defaultTrack === 'all' ? [] : [defaultTrack])
+  const [auto, setAuto] = useState<AutoProgress>(initial?.autoProgress ?? 'none')
+  const [errors, setErrors] = useState<Record<string, string>>({})
+  const allTracks = tracks.length === 0
 
   const submit = (e: FormEvent) => {
     e.preventDefault()
-    if (!title.trim()) return setError('Name the milestone.')
-    upsert('milestones', { id: uid('ms-custom-'), title: title.trim(), description: description.trim() || undefined, month, tracks, done: false })
-    toast({ title: 'Milestone added', description: `${title.trim()} · ${monthLabel(month)}` })
+    const errs: Record<string, string> = {}
+    if (!title.trim()) errs.title = 'Name the milestone.'
+    if (!/^\d{4}-\d{2}$/.test(month)) errs.month = 'Pick a month.'
+    if (targetDate && !isISODate(targetDate)) errs.targetDate = 'Invalid date.'
+    setErrors(errs)
+    if (Object.keys(errs).length) return
+
+    const monthChanged = !initial || initial.month !== month
+    const order = monthChanged
+      ? Math.max(-1, ...data.milestones.filter((m) => m.month === month).map((m) => m.order)) + 1
+      : initial.order
+    const next: Milestone = {
+      id: initial?.id ?? uid('ms-custom-'),
+      title: title.trim(),
+      description: description.trim() || undefined,
+      month,
+      tracks,
+      order,
+      done: initial?.done ?? false,
+      doneAt: initial?.doneAt,
+      targetDate: targetDate || undefined,
+      autoProgress: auto === 'none' ? undefined : auto,
+    }
+    upsert('milestones', next)
+    toast({ title: editing ? 'Milestone updated' : 'Milestone added', description: `${next.title} · ${monthLabel(month)}` })
     onDone()
   }
 
   return (
     <>
-      <DialogHeader title="Add custom milestone" description="It shows up on the roadmap for the selected tracks" />
+      <DialogHeader
+        title={editing ? 'Edit milestone' : 'Add milestone'}
+        description={editing ? 'Change the month to move it' : 'It shows up on the roadmap for the selected tracks'}
+      />
       <form onSubmit={submit} noValidate className="flex flex-col gap-4">
-        <Field label="Title" htmlFor="m-title" error={error}>
-          <Input id="m-title" autoFocus aria-invalid={!!error} value={title} onChange={(e) => setTitle(e.target.value)} placeholder="Finish Joshi — Quant Job Interview Q&A" />
+        <Field label="Title" htmlFor="m-title" error={errors.title}>
+          <Input id="m-title" autoFocus aria-invalid={!!errors.title} value={title} onChange={(e) => setTitle(e.target.value)} placeholder="Finish Joshi — Quant Job Interview Q&A" />
         </Field>
         <Field label="Description (optional)" htmlFor="m-desc">
           <Textarea id="m-desc" value={description} onChange={(e) => setDescription(e.target.value)} className="min-h-[72px]" />
         </Field>
-        <Field label="Month" htmlFor="m-month">
-          <Select id="m-month" value={month} onChange={(e) => setMonth(e.target.value)}>
-            {ROADMAP_MONTHS.map((m) => (
-              <option key={m} value={m}>
-                {monthLabel(m, 'MMMM yyyy')}
-              </option>
-            ))}
-          </Select>
-        </Field>
+        <div className="grid grid-cols-1 gap-3 sm:grid-cols-2">
+          <Field label="Month" htmlFor="m-month" error={errors.month}>
+            <Input id="m-month" type="month" aria-invalid={!!errors.month} value={month} onChange={(e) => setMonth(e.target.value)} />
+          </Field>
+          <Field label="Target date (optional)" htmlFor="m-target" error={errors.targetDate}>
+            <Input id="m-target" type="date" value={targetDate} onChange={(e) => setTargetDate(e.target.value)} />
+          </Field>
+        </div>
         <fieldset>
-          <legend className="mb-2 text-xs text-txt-secondary">Tracks (none = all tracks)</legend>
-          <div className="flex flex-wrap gap-4">
+          <legend className="mb-2 text-xs text-txt-secondary">Tracks</legend>
+          <div className="flex flex-wrap gap-x-5 gap-y-3">
+            <label className="flex items-center gap-2 text-[13px] font-medium">
+              <Checkbox checked={allTracks} onCheckedChange={(v) => v === true && setTracks([])} />
+              All tracks
+            </label>
             {TRACKS.map((t) => (
               <label key={t} className="flex items-center gap-2 text-[13px]">
                 <Checkbox
@@ -285,12 +457,21 @@ function MilestoneForm({ defaultTrack, onDone }: { defaultTrack: Track | 'all'; 
             ))}
           </div>
         </fieldset>
+        <Field label="Auto-complete" htmlFor="m-auto">
+          <Select id="m-auto" value={auto} onChange={(e) => setAuto(e.target.value as AutoProgress)}>
+            {AUTO_OPTIONS.map((a) => (
+              <option key={a} value={a}>
+                {AUTO_LABEL[a]}
+              </option>
+            ))}
+          </Select>
+        </Field>
         <DialogFooter>
           <Button variant="ghost" onClick={onDone}>
             Cancel
           </Button>
           <Button type="submit">
-            <Plus /> Add milestone
+            {editing ? <Check /> : <Plus />} {editing ? 'Save milestone' : 'Add milestone'}
           </Button>
         </DialogFooter>
       </form>

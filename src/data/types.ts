@@ -73,14 +73,25 @@ export interface DrillScore {
 
 export type DrillSource = 'builtin' | 'zetamac'
 
+/**
+ * How a milestone can complete itself (it can always be checked by hand too).
+ * - 'book:<bookId>': done when 100% of the book's problems are solved
+ * - 'zetamac50': done after 5 runs in a row ≥ 50 (built-in or logged zetamac.com scores)
+ */
+export type AutoProgress = 'none' | 'zetamac50' | `book:${string}`
+
 export interface Milestone {
   id: string
   title: string
   description?: string
   month: string // yyyy-MM
   tracks: Track[] // [] = all tracks
+  /** Position within its month (ascending). */
+  order: number
   done: boolean
   doneAt?: string
+  targetDate?: ISODate
+  autoProgress?: AutoProgress
 }
 
 export interface AppData {
