@@ -1,0 +1,17 @@
+<svg preserveAspectRatio="none" overflow="visible" style="display: block;" width="260" height="200" viewBox="0 0 260 200" fill="none" xmlns="http://www.w3.org/2000/svg">
+<g id="Decor" clip-path="url(#clip0_0_338)">
+<path id="Vector" d="M260 0H0V200H260V0Z" fill="url(#paint0_radial_0_338)"/>
+<path id="Vector_2" opacity="0.55" d="M-20 170C60 110 120 210 200 130C280 50 280 120 300 90" stroke-width="18" stroke="#4E6BF0"/>
+<path id="Vector_3" opacity="0.8" d="M-20 200C70 140 140 230 220 160C300 90 290 150 310 120" stroke-width="22" stroke="#1F3FD1"/>
+</g>
+<defs>
+<radialGradient id="paint0_radial_0_338" cx="0" cy="0" r="1" gradientUnits="userSpaceOnUse" gradientTransform="translate(182 180) scale(208 160)">
+<stop stop-color="#3354E6" stop-opacity="0.9"/>
+<stop offset="0.5" stop-color="#1F3FD1" stop-opacity="0.35"/>
+<stop offset="1" stop-color="#1F3FD1" stop-opacity="0"/>
+</radialGradient>
+<clipPath id="clip0_0_338">
+<rect width="260" height="200" fill="white"/>
+</clipPath>
+</defs>
+</svg>
