@@ -1,4 +1,4 @@
-import { memo, useCallback, useEffect, useRef, useState, type ReactNode } from 'react'
+import { memo, useCallback, useEffect, useLayoutEffect, useRef, useState, type ReactNode } from 'react'
 import * as pdfjs from 'pdfjs-dist'
 import type { PDFDocumentProxy, RenderTask } from 'pdfjs-dist'
 import workerSrc from 'pdfjs-dist/build/pdf.worker.min.mjs?url'
@@ -24,16 +24,26 @@ export interface PdfViewerProps {
   toolbarExtra?: ReactNode
 }
 
-function useElementWidth<T extends HTMLElement>() {
+function useElementSize<T extends HTMLElement>() {
   const ref = useRef<T>(null)
-  const [width, setWidth] = useState(0)
+  const [size, setSize] = useState({ width: 0, height: 0 })
   useEffect(() => {
     if (!ref.current) return
-    const ro = new ResizeObserver(([e]) => setWidth(Math.floor(e.contentRect.width)))
+    const ro = new ResizeObserver(([e]) => setSize({ width: Math.floor(e.contentRect.width), height: Math.floor(e.contentRect.height) }))
     ro.observe(ref.current)
     return () => ro.disconnect()
   }, [])
-  return [ref, width] as const
+  return [ref, size.width, size.height] as const
+}
+
+type Fit = 'width' | 'page'
+const FIT_KEY = 'quant-prep:ui:pdf-fit'
+function loadFit(): Fit {
+  try {
+    return localStorage.getItem(FIT_KEY) === 'page' ? 'page' : 'width'
+  } catch {
+    return 'width'
+  }
 }
 
 /** Continuous-scroll PDF viewer: lazy page rendering, zoom, go to page, visible-page tracking. */
@@ -43,7 +53,18 @@ export function PdfViewer({ blob, initialPage, jump, onPageChange, onLoaded, onE
   const [zoom, setZoom] = useState(1)
   const [page, setPage] = useState(initialPage)
   const [pageInput, setPageInput] = useState(String(initialPage))
-  const [scrollRef, width] = useElementWidth<HTMLDivElement>()
+  const [scrollRef, width, height] = useElementSize<HTMLDivElement>()
+  const [fit, setFit] = useState<Fit>(loadFit)
+  const toggleFit = () =>
+    setFit((f) => {
+      const next = f === 'width' ? 'page' : 'width'
+      try {
+        localStorage.setItem(FIT_KEY, next)
+      } catch {
+        /* per-browser convenience only */
+      }
+      return next
+    })
   const ratios = useRef(new Map<number, number>())
   const restored = useRef(false)
   const pageRef = useRef(page)
@@ -78,7 +99,9 @@ export function PdfViewer({ blob, initialPage, jump, onPageChange, onLoaded, onE
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [blob])
 
-  const scale = base && width ? ((width - 2 * GAP) / base.w) * zoom : 0
+  // Fit width: page as wide as the reader. Fit page: whole page visible (short windows).
+  const fitScale = base && width ? (fit === 'page' && height ? Math.min((width - 2 * GAP) / base.w, (height - 2 * GAP) / base.h) : (width - 2 * GAP) / base.w) : 0
+  const scale = fitScale * zoom
   const pageW = base ? base.w * scale : 0
   const pageH = base ? base.h * scale : 0
 
@@ -98,10 +121,11 @@ export function PdfViewer({ blob, initialPage, jump, onPageChange, onLoaded, onE
     requestAnimationFrame(() => scrollToPage(Math.min(Math.max(1, initialPage), doc.numPages)))
   }, [doc, scale, initialPage, scrollToPage])
 
-  // Keep the same page in view when zooming
-  useEffect(() => {
-    if (restored.current) requestAnimationFrame(() => scrollToPage(pageRef.current))
-  }, [zoom, scrollToPage])
+  // Keep the same page in view whenever the page size changes (zoom, fit mode, focus, full screen, resize).
+  // Layout effect: runs before the browser paints and before visibility tracking sees the new layout.
+  useLayoutEffect(() => {
+    if (restored.current && scale) scrollToPage(pageRef.current)
+  }, [scale, scrollToPage])
 
   // External jumps (TOC, chips)
   useEffect(() => {
@@ -142,7 +166,7 @@ export function PdfViewer({ blob, initialPage, jump, onPageChange, onLoaded, onE
 
   return (
     <div className="flex min-h-0 min-w-0 flex-1 flex-col">
-      <div className="flex flex-wrap items-center gap-2 border-b border-border px-1 pb-3">
+      <div className="flex flex-wrap items-center gap-2 border-b border-border px-1 pb-2">
         <Button variant="secondary" size="iconSm" aria-label="Previous page" onClick={() => go(page - 1)} disabled={!doc || page <= 1}>
           <ChevronUp />
         </Button>
@@ -174,7 +198,16 @@ export function PdfViewer({ blob, initialPage, jump, onPageChange, onLoaded, onE
           <Button variant="ghost" size="iconSm" aria-label="Zoom out" onClick={() => setZoom(ZOOMS[Math.max(0, zi - 1)])} disabled={zi <= 0}>
             <Minus />
           </Button>
-          <button type="button" onClick={() => setZoom(1)} className="tabular w-12 rounded-full py-1 text-center text-[13px] hover:bg-subtle" aria-label="Reset zoom to fit width">
+          <button
+            type="button"
+            onClick={toggleFit}
+            className="whitespace-nowrap rounded-full px-2.5 py-1 text-[13px] text-txt-secondary hover:bg-subtle hover:text-ink"
+            aria-label={fit === 'width' ? 'Fit width (click to fit the whole page)' : 'Fit page (click to fit the width)'}
+            title={fit === 'width' ? 'Switch to fit page' : 'Switch to fit width'}
+          >
+            {fit === 'width' ? 'Fit width' : 'Fit page'}
+          </button>
+          <button type="button" onClick={() => setZoom(1)} className="tabular w-12 rounded-full py-1 text-center text-[13px] hover:bg-subtle" aria-label="Reset zoom to 100%">
             {Math.round(zoom * 100)}%
           </button>
           <Button variant="ghost" size="iconSm" aria-label="Zoom in" onClick={() => setZoom(ZOOMS[Math.min(ZOOMS.length - 1, zi + 1)])} disabled={zi >= ZOOMS.length - 1}>
@@ -185,7 +218,7 @@ export function PdfViewer({ blob, initialPage, jump, onPageChange, onLoaded, onE
       {header}
       <div
         ref={scrollRef}
-        className="relative h-[calc(100dvh-330px)] min-h-[420px] shrink-0 overflow-auto rounded-2xl bg-subtle scrollbar-thin"
+        className="relative min-h-0 flex-1 overflow-auto rounded-2xl bg-subtle scrollbar-thin"
         aria-label="Book pages"
       >
         {!doc || !scale ? (
