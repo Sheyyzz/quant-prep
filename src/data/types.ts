@@ -11,6 +11,7 @@ export const TRACK_LABEL: Record<Track, string> = {
   cyber: 'Cyber',
 }
 export const PRIORITIES: Priority[] = ['high', 'medium', 'low']
+export const PRIORITY_LABEL: Record<Priority, string> = { high: 'High', medium: 'Medium', low: 'Low' }
 
 export interface Profile {
   name: string
