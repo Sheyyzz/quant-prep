@@ -15,7 +15,8 @@ quant-prep/
 │   ├── lib/
 │   │   ├── utils.ts            ← cn(), uid()
 │   │   ├── dates.ts            ← date helpers (ISO yyyy-MM-dd, HH:mm)
-│   │   └── stats.ts            ← derived stats (hours/day, totals, streaks)
+│   │   ├── stats.ts            ← derived stats (hours/day, totals, streaks)
+│   │   └── drill.ts            ← Zetamac-style problem generator
 │   ├── data/
 │   │   ├── types.ts            ← domain model (below)
 │   │   ├── defaults.ts         ← default subjects, roadmap milestones, demo data
@@ -24,7 +25,8 @@ quant-prep/
 │   │   │   ├── localStorage.ts ← LocalStorageAdapter (current)
 │   │   │   └── index.ts        ← picks the adapter (Supabase later)
 │   │   ├── DataProvider.tsx    ← React context: state + persistence
-│   │   └── hooks.ts            ← useCollection(), useProfile(), useSubjects()
+│   │   ├── validate.ts         ← import validation (version 1)
+│   │   └── hooks.ts            ← useData(), useProfile(), useSubjects()
 │   ├── components/
 │   │   ├── ui/                 ← shadcn/ui primitives (button, card, dialog…)
 │   │   ├── layout/             ← AppShell, Sidebar, MobileNav, Topbar
@@ -48,13 +50,15 @@ type Track = 'trader' | 'dev' | 'researcher' | 'cyber'
 type ISODate = string   // 'yyyy-MM-dd'
 type HHmm = string      // '14:30'
 
-interface Profile   { name: string; track: Track; school?: string; targetDate: ISODate }
+interface Profile   { name: string; track: Track; school?: string; targetDate: ISODate;
+                      goal?: string; weeklyGoalHours?: number }
 interface Subject   { id: string; name: string; color: string }      // Probability, Mental math, C++…
 interface Session   { id; title; date: ISODate; start: HHmm; end: HHmm; subjectId; notes? }
 interface Task      { id; title; subjectId?; dueDate?: ISODate; priority: 'low'|'medium'|'high';
                       done: boolean; createdAt: string; completedAt?: string }
 interface LogEntry  { id; date: ISODate; minutes: number; subjectId; note? }   // feeds stats
-interface DrillScore{ id; date: string /* ISO datetime */; score: number; durationSec: number }
+interface DrillScore{ id; date: string /* ISO datetime */; score: number; durationSec: number;
+                      ops?: string[] /* e.g. ['+','−','×','÷'] */ }
 interface Milestone { id; title; description?; month: 'yyyy-MM'; tracks: Track[] /* [] = all */;
                       done: boolean; doneAt?: string }
 
@@ -77,6 +81,7 @@ interface StorageAdapter {
   load(): Promise<AppData | null>
   save<K extends keyof AppData>(key: K, value: AppData[K]): Promise<void>
   replaceAll(data: AppData): Promise<void>
+  clear(): Promise<void>          // used by Settings → Reset
 }
 ```
 
