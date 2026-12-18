@@ -4,12 +4,12 @@ import { addDays, endOfWeek, format, isThisWeek, startOfMonth, startOfWeek, subW
 import { BookOpen, Check, Clock, Pencil, Plus, Trash2, X } from 'lucide-react'
 import { ConfirmDialog } from '@/components/ConfirmDialog'
 import { DurationSelect } from '@/components/LogFields'
+import { LogDialog } from '@/components/LogDialog'
 import { EmptyState } from '@/components/EmptyState'
 import { PageHeader } from '@/components/PageHeader'
 import { SubjectDot } from '@/components/SubjectChip'
 import { Button } from '@/components/ui/button'
 import { Card } from '@/components/ui/card'
-import { Dialog, DialogContent, DialogFooter, DialogHeader } from '@/components/ui/dialog'
 import { Input, Select } from '@/components/ui/input'
 import { Field } from '@/components/ui/label'
 import { Segmented } from '@/components/ui/tabs'
@@ -174,7 +174,7 @@ export default function JournalPage() {
         <SubjectBreakdown logs={logs} />
         <Heatmap logs={data.logs} />
       </aside>
-      <LogEditDialog entry={editing} onClose={() => setEditing(null)} />
+      <LogDialog open={!!editing} entry={editing ?? undefined} onOpenChange={(o) => !o && setEditing(null)} />
       <ConfirmDialog
         open={!!deleting}
         onOpenChange={(o) => !o && setDeleting(null)}
@@ -244,68 +244,6 @@ function LogForm() {
         </Button>
       </div>
     </form>
-  )
-}
-
-function LogEditDialog({ entry, onClose }: { entry: LogEntry | null; onClose: () => void }) {
-  return (
-    <Dialog open={!!entry} onOpenChange={(o) => !o && onClose()}>
-      <DialogContent className="max-w-[480px]">{entry && <LogEditForm entry={entry} onDone={onClose} />}</DialogContent>
-    </Dialog>
-  )
-}
-
-function LogEditForm({ entry, onDone }: { entry: LogEntry; onDone: () => void }) {
-  const { upsert } = useData()
-  const { subjects } = useSubjects()
-  const toast = useToast()
-  const [date, setDate] = useState(entry.date)
-  const [minutes, setMinutes] = useState(entry.minutes)
-  const [subjectId, setSubjectId] = useState(entry.subjectId)
-  const [note, setNote] = useState(entry.note ?? '')
-  return (
-    <>
-      <DialogHeader title="Edit entry" description="Changes update your hours and charts" />
-      <form
-        className="flex flex-col gap-4"
-        onSubmit={(e) => {
-          e.preventDefault()
-          if (!isISODate(date)) return
-          upsert('logs', { ...entry, date, minutes, subjectId, note: note.trim() || undefined })
-          toast({ title: 'Entry updated' })
-          onDone()
-        }}
-      >
-        <div className="grid grid-cols-2 gap-3">
-          <Field label="Date" htmlFor="e-date">
-            <Input id="e-date" type="date" value={date} onChange={(e) => setDate(e.target.value)} />
-          </Field>
-          <Field label="Duration" htmlFor="e-dur">
-            <DurationSelect id="e-dur" value={minutes} onChange={setMinutes} />
-          </Field>
-        </div>
-        <Field label="Subject" htmlFor="e-sub">
-          <Select id="e-sub" value={subjectId} onChange={(e) => setSubjectId(e.target.value)}>
-            {subjects.map((s) => (
-              <option key={s.id} value={s.id}>
-                {s.name}
-              </option>
-            ))}
-          </Select>
-        </Field>
-        <Field label="Note" htmlFor="e-note">
-          <Input id="e-note" value={note} onChange={(e) => setNote(e.target.value)} />
-        </Field>
-        <DialogFooter>
-          <Button variant="ghost" onClick={onDone}>
-            Cancel
-          </Button>
-          <Button type="submit">
-            <Check /> Save
-          </Button>
-        </DialogFooter>
-      </form>
-    </>
   )
 }
 

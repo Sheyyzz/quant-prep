@@ -1,4 +1,5 @@
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react'
+import { useSearchParams } from 'react-router-dom'
 import { format, subDays } from 'date-fns'
 import { CartesianGrid, Line, LineChart, ReferenceLine, ResponsiveContainer, Tooltip, XAxis, YAxis } from 'recharts'
 import { Check, Clock, ExternalLink, Play, Plus, RotateCcw, Trophy, X, Zap } from 'lucide-react'
@@ -79,6 +80,14 @@ export default function TrainingPage() {
     setRemaining(config.durationSec * 1000)
     setPhase('running')
   }, [config])
+
+  // Dashboard shortcut: /training?autostart=1 starts a run right away.
+  const [params, setParams] = useSearchParams()
+  useEffect(() => {
+    if (params.get('autostart') !== '1') return
+    setParams({}, { replace: true })
+    start()
+  }, [params, setParams, start])
 
   const quit = useCallback(() => {
     setPhase('setup')

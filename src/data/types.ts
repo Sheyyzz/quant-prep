@@ -56,6 +56,8 @@ export interface LogEntry {
   minutes: number
   subjectId: string
   note?: string
+  /** Set when the entry logs a planned calendar session. */
+  sessionId?: string
 }
 
 export interface DrillScore {

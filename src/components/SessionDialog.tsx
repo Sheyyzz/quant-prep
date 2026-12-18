@@ -80,6 +80,7 @@ function SessionForm({ initial, onDone }: { initial?: SessionDraft; onDone: () =
         subjectId,
         minutes: minutesOf(end) - minutesOf(start),
         note: session.title,
+        sessionId: session.id,
       })
     }
     toast({

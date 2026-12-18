@@ -11,7 +11,7 @@ Recharts and React Router. Design source: [Figma](https://www.figma.com/design/m
 
 | View | What it does |
 | --- | --- |
-| **Dashboard** | Today's tasks, completed tasks, total hours, weekly hours chart, profile & streak, week strip with a day timeline of sessions, subjects, countdown to applications. |
+| **Dashboard** | Shortcut-first: greeting with today's sessions/tasks and the countdown, weekly-goal bar, four shortcuts (start a drill, continue reading, log study time, plan a session), today's schedule (start / done → logged in the journal), tasks due today with quick add, and this week's numbers (study time vs last week, sessions done, tasks, drill average, Green Book, streak). |
 | **Calendar** | Month and week views. Create, edit and delete study sessions (title, date, start, end, subject, notes). |
 | **Tasks** | To-do list with subject, due date and priority. Filters: All / Today / Upcoming / Overdue / Completed + subject + priority, sorting, quick add, progress by subject. |
 | **Training** | Zetamac-style arithmetic drill (30/60/120/180 s, + − × ÷, configurable ranges; − and ÷ are + and × in reverse). Answers validate on every keystroke. Results dialog with per-operation breakdown, score history chart and recent runs. A “Play on zetamac.com” link and a field to log scores made there: both sources count in the history and for the “Zetamac 50+” milestone (five 50+ runs in a row). |
