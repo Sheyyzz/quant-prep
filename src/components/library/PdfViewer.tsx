@@ -57,7 +57,9 @@ export function PdfViewer({ blob, initialPage, jump, onPageChange, onLoaded, onE
       try {
         const data = new Uint8Array(await blob.arrayBuffer())
         if (cancelled) return
-        task = pdfjs.getDocument({ data })
+        // Scanned PDFs need pdf.js' WebAssembly decoders (JBIG2, JPEG 2000), served by vite.config.ts.
+        const wasmUrl = new URL(`${import.meta.env.BASE_URL}pdfjs/wasm/`, window.location.origin).href
+        task = pdfjs.getDocument({ data, wasmUrl })
         const loaded = await task.promise
         if (cancelled) return
         const first = await loaded.getPage(1)
@@ -103,7 +105,9 @@ export function PdfViewer({ blob, initialPage, jump, onPageChange, onLoaded, onE
 
   // External jumps (TOC, chips)
   useEffect(() => {
-    if (jump && doc) scrollToPage(Math.min(Math.max(1, jump.page), doc.numPages), true)
+    if (!jump || !doc) return
+    const target = Math.min(Math.max(1, jump.page), doc.numPages)
+    scrollToPage(target, Math.abs(target - pageRef.current) <= 3)
   }, [jump, doc, scrollToPage])
 
   // Most visible page
@@ -128,7 +132,12 @@ export function PdfViewer({ blob, initialPage, jump, onPageChange, onLoaded, onE
     return () => io.disconnect()
   }, [doc, scale, scrollRef, onPageChange])
 
-  const go = (n: number) => doc && scrollToPage(Math.min(Math.max(1, n), doc.numPages), true)
+  // Smooth-scroll only short hops: a long smooth scroll would start rendering every page it passes.
+  const go = (n: number) => {
+    if (!doc) return
+    const target = Math.min(Math.max(1, n), doc.numPages)
+    scrollToPage(target, Math.abs(target - page) <= 3)
+  }
   const zi = ZOOMS.indexOf(zoom)
 
   return (
