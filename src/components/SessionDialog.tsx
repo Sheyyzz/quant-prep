@@ -124,7 +124,7 @@ function SessionForm({ initial, onDone }: { initial?: SessionDraft; onDone: () =
             <Input id="s-start" type="time" step={300} value={start} onChange={(e) => setStart(e.target.value)} />
           </Field>
           <Field label="End" htmlFor="s-end" error={errors.end}>
-            <Input id="s-end" type="time" step={300} value={end} onChange={(e) => setEnd(e.target.value)} />
+            <Input id="s-end" aria-invalid={!!errors.end} type="time" step={300} value={end} onChange={(e) => setEnd(e.target.value)} />
           </Field>
         </div>
         <Field label="Notes" htmlFor="s-notes">

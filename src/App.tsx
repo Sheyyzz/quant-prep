@@ -1,6 +1,7 @@
 import { Navigate, Route, Routes } from 'react-router-dom'
 import { AppShell } from './components/layout/AppShell'
 import { ComingSoon } from './pages/ComingSoon'
+import CalendarPage from './pages/Calendar'
 import Dashboard from './pages/Dashboard'
 
 export default function App() {
@@ -8,7 +9,7 @@ export default function App() {
     <Routes>
       <Route element={<AppShell />}>
         <Route index element={<Dashboard />} />
-        <Route path="calendar" element={<ComingSoon title="Calendar" />} />
+        <Route path="calendar" element={<CalendarPage />} />
         <Route path="tasks" element={<ComingSoon title="Tasks" />} />
         <Route path="training" element={<ComingSoon title="Training" />} />
         <Route path="journal" element={<ComingSoon title="Journal" />} />
