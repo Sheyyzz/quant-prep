@@ -40,7 +40,7 @@ export const DEFAULT_MILESTONES: MilestoneSeed[] = [
   { id: 'ms-zetamac-35', month: '2027-01', tracks: ['trader', 'researcher'], title: 'Zetamac 35+', description: 'Daily 120 s drills, default settings.' },
   { id: 'ms-portswigger-1', month: '2027-01', tracks: ['cyber'], title: 'PortSwigger Academy — SQLi & XSS', description: 'All apprentice + practitioner labs for both topics.' },
   { id: 'ms-neetcode-50', month: '2027-02', tracks: ['dev', 'trader', 'researcher'], title: 'NeetCode 150 — first 50', description: 'Arrays, two pointers, sliding window, stack, binary search.' },
-  { id: 'ms-greenbook-full', month: '2027-02', tracks: ['trader', 'researcher', 'dev'], title: 'Green Book — full', description: 'Every problem solved — tracked in the Library.', autoProgress: 'book:green-book' },
+  { id: 'ms-greenbook-full', month: '2027-02', tracks: ['trader', 'researcher', 'dev'], title: 'Green Book — full', description: 'Every section solved — tracked in the Library.', autoProgress: 'book:green-book' },
   { id: 'ms-heard', month: '2027-03', tracks: ['trader', 'researcher'], title: 'Heard on the Street', description: 'Quantitative questions, all sections, with timed redo.' },
   { id: 'ms-ctf-1', month: '2027-03', tracks: ['cyber'], title: 'First CTF (team)', description: 'Play a weekend CTF and write up 3 challenges.' },
   { id: 'ms-zetamac-50', month: '2027-04', tracks: ['trader', 'researcher'], title: 'Zetamac 50+', description: '5 runs in a row at 50+ (built-in drill or zetamac.com).', autoProgress: 'zetamac50' },

@@ -77,7 +77,7 @@ export type DrillSource = 'builtin' | 'zetamac'
 
 /**
  * How a milestone can complete itself (it can always be checked by hand too).
- * - 'book:<bookId>': done when 100% of the book's problems are solved
+ * - 'book:<bookId>': done when 100% of the book's TOC sections are solved
  * - 'zetamac50': done after 5 runs in a row ≥ 50 (built-in or logged zetamac.com scores)
  */
 export type AutoProgress = 'none' | 'zetamac50' | `book:${string}`

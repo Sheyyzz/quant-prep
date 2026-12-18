@@ -286,7 +286,7 @@ export default function LibraryPage() {
             />
             {current && (
               <p className="text-center text-[13px] text-txt-secondary">
-                Current problem: <span className="font-medium text-ink">{current.title}</span> · p. {current.page}
+                Current section: <span className="font-medium text-ink">{current.title}</span> · p. {current.page}
               </p>
             )}
           </div>
