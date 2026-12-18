@@ -126,7 +126,7 @@ export function Topbar() {
   const due = todaysTasks(data.tasks).length
 
   return (
-    <header className="flex items-center gap-3">
+    <header className="flex items-center gap-3 lg:[html[data-reader-focus]_&]:hidden">
       <Link to="/" aria-label="Quant Prep home" className="shrink-0 lg:hidden">
         <img src={mark} width={40} height={40} alt="" />
       </Link>

@@ -1,5 +1,5 @@
 import { useCallback, useEffect, useMemo, useRef, useState, type DragEvent } from 'react'
-import { AlertTriangle, BookOpen, ChevronRight, Clock, FileUp, Lock, Trash2 } from 'lucide-react'
+import { AlertTriangle, BookOpen, ChevronRight, Clock, FileUp, Lock, Maximize, Minimize, PanelRightClose, PanelRightOpen, Trash2 } from 'lucide-react'
 import { ConfirmDialog } from '@/components/ConfirmDialog'
 import { BookToc, StatusIcon } from '@/components/library/BookToc'
 import { PdfViewer } from '@/components/library/PdfViewer'
@@ -174,22 +174,72 @@ export default function LibraryPage() {
 
   const minutesSession = Math.floor(session / 60)
 
+  // Focus mode (hides the title and the table of contents) is remembered per browser.
+  const [focus, setFocus] = useState(() => {
+    try {
+      return localStorage.getItem('quant-prep:ui:library-focus') === '1'
+    } catch {
+      return false
+    }
+  })
+  const toggleFocus = () =>
+    setFocus((f) => {
+      try {
+        localStorage.setItem('quant-prep:ui:library-focus', f ? '0' : '1')
+      } catch {
+        /* per-browser convenience only */
+      }
+      return !f
+    })
+  // Focus mode also hides the app top bar (via a flag on <html>) so the book gets the full height.
+  useEffect(() => {
+    const el = document.documentElement
+    if (focus && pdf.kind === 'ready') el.dataset.readerFocus = ''
+    else delete el.dataset.readerFocus
+    return () => {
+      delete el.dataset.readerFocus
+    }
+  }, [focus, pdf.kind])
+  const readerRef = useRef<HTMLDivElement>(null)
+  const [fullscreen, setFullscreen] = useState(false)
+  useEffect(() => {
+    const onChange = () => setFullscreen(document.fullscreenElement === readerRef.current && !!readerRef.current)
+    document.addEventListener('fullscreenchange', onChange)
+    return () => document.removeEventListener('fullscreenchange', onChange)
+  }, [])
+  const toggleFullscreen = () => {
+    if (document.fullscreenElement) void document.exitFullscreen()
+    else void readerRef.current?.requestFullscreen?.().catch(() => undefined)
+  }
+  const ready = pdf.kind === 'ready'
+
   return (
-    <div className="grid flex-1 grid-cols-1 gap-6 xl:grid-cols-[minmax(0,1fr)_360px]">
-      <Card className="flex min-w-0 flex-col gap-4 p-4 sm:p-6">
-        <div className="flex flex-wrap items-start justify-between gap-3 px-1">
-          <div className="min-w-0">
-            <h1 className="text-[28px] font-medium leading-[1.15] tracking-[-1px] sm:text-[32px]">Library</h1>
-            <p className="mt-1 truncate text-[13px] text-txt-secondary">
-              {book.title} · {book.author}
-            </p>
+    <div className={cn('grid flex-1 grid-cols-1 gap-6', !focus && 'xl:grid-cols-[minmax(0,1fr)_340px]')}>
+      <Card
+        ref={readerRef}
+        className={cn(
+          'flex min-w-0 flex-col gap-3 p-3 sm:p-5 short:gap-2 short:p-3',
+          // The reader fills the screen height (minus top bar and paddings) so pages get all the room.
+          ready && 'h-[calc(100dvh-180px)] min-h-[360px] lg:h-[calc(100dvh-126px)]',
+          ready && focus && 'lg:h-[calc(100dvh-50px)]',
+          fullscreen && 'h-screen min-h-0 rounded-none lg:h-screen',
+        )}
+      >
+        {!focus && !fullscreen && (
+          <div className={cn('flex flex-wrap items-center justify-between gap-3 px-1', ready && 'short:hidden')}>
+            <div className="flex min-w-0 items-baseline gap-3">
+              <h1 className="text-2xl font-medium tracking-[-0.5px]">Library</h1>
+              <p className="truncate text-[13px] text-txt-secondary">
+                {book.title} · {book.author}
+              </p>
+            </div>
+            {ready && (
+              <Button variant="ghost" size="sm" className="text-txt-secondary hover:text-danger" onClick={() => setConfirmRemove(true)}>
+                <Trash2 /> Remove PDF
+              </Button>
+            )}
           </div>
-          {pdf.kind === 'ready' && (
-            <Button variant="ghost" size="sm" className="text-txt-secondary hover:text-danger" onClick={() => setConfirmRemove(true)}>
-              <Trash2 /> Remove PDF
-            </Button>
-          )}
-        </div>
+        )}
 
         {pdf.kind === 'ready' ? (
           <>
@@ -207,19 +257,42 @@ export default function LibraryPage() {
               onLoaded={setNumPages}
               onError={(message) => setPdf({ kind: 'error', message })}
               toolbarExtra={
-                minutesSession >= 1 ? (
+                <>
+                  {minutesSession >= 1 && (
+                    <Button
+                      variant="secondary"
+                      size="sm"
+                      className="mr-1"
+                      onClick={() => {
+                        logReading(minutesSession, loc.chapter?.id)
+                        setSession((s) => s - minutesSession * 60)
+                      }}
+                    >
+                      <Clock /> Log {minutesSession} min
+                    </Button>
+                  )}
+                  {!fullscreen && (
+                    <Button
+                      variant="ghost"
+                      size="iconSm"
+                      onClick={toggleFocus}
+                      aria-pressed={focus}
+                      aria-label={focus ? 'Show contents' : 'Focus mode: hide contents'}
+                      title={focus ? 'Show contents' : 'Focus mode'}
+                    >
+                      {focus ? <PanelRightOpen /> : <PanelRightClose />}
+                    </Button>
+                  )}
                   <Button
-                    variant="secondary"
-                    size="sm"
-                    className="mr-1"
-                    onClick={() => {
-                      logReading(minutesSession, loc.chapter?.id)
-                      setSession((s) => s - minutesSession * 60)
-                    }}
+                    variant="ghost"
+                    size="iconSm"
+                    onClick={toggleFullscreen}
+                    aria-label={fullscreen ? 'Exit full screen' : 'Full screen'}
+                    title={fullscreen ? 'Exit full screen (Esc)' : 'Full screen'}
                   >
-                    <Clock /> Log {minutesSession} min
+                    {fullscreen ? <Minimize /> : <Maximize />}
                   </Button>
-                ) : null
+                </>
               }
               header={
                 <PositionHeader
@@ -292,7 +365,7 @@ export default function LibraryPage() {
           </div>
         )}
       </Card>
-      <Card className="flex min-w-0 flex-col p-5">
+      <Card className={cn('flex min-h-0 min-w-0 flex-col p-5 xl:h-[calc(100dvh-126px)]', focus && 'hidden')}>
         <BookToc
           book={book}
           progress={progress}
@@ -343,8 +416,8 @@ function PositionHeader({
   const current = pageProblems.find((p) => p.id === currentId) ?? pageProblems[0]
   const st = current ? (statuses.get(current.id) ?? 'todo') : 'todo'
   return (
-    <div className="sticky top-0 z-10 flex flex-col gap-2 bg-white px-1 py-3">
-      <p className="flex min-w-0 flex-wrap items-center gap-1 text-[13px]">
+    <div className="flex flex-wrap items-center gap-x-3 gap-y-1.5 bg-white px-1 py-0.5">
+      <p className="flex min-w-0 max-w-full flex-wrap items-center gap-1 text-[13px]">
         <BookOpen className="mr-1 size-4 shrink-0 text-royal" />
         {inBook ? (
           <>
@@ -368,7 +441,7 @@ function PositionHeader({
         )}
       </p>
       {inBook && pageProblems.length > 0 && (
-        <div className="flex flex-wrap items-center gap-2">
+        <div className="flex flex-1 flex-wrap items-center gap-1.5">
           {pageProblems.length > 1 &&
             pageProblems.map((p) => (
               <button
@@ -377,7 +450,7 @@ function PositionHeader({
                 aria-pressed={p.id === current?.id}
                 onClick={() => onPick(p.id)}
                 className={cn(
-                  'inline-flex min-h-8 items-center gap-1.5 rounded-full border px-3 text-xs transition-colors',
+                  'inline-flex min-h-7 items-center gap-1.5 rounded-full border px-2.5 text-xs transition-colors',
                   p.id === current?.id ? 'border-royal-200 bg-royal-50 font-medium text-royal' : 'border-border hover:bg-subtle',
                 )}
               >
@@ -404,7 +477,7 @@ function PositionHeader({
           )}
         </div>
       )}
-      {!inBook && <Badge tone="neutral" className="self-start">Chapter 1 starts at PDF page {toPdf(GREEN_BOOK, 1)}</Badge>}
+      {!inBook && <Badge tone="neutral">Chapter 1 starts at PDF page {toPdf(GREEN_BOOK, 1)}</Badge>}
     </div>
   )
 }

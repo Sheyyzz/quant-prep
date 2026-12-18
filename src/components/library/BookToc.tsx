@@ -44,7 +44,7 @@ export function BookToc({
     })
 
   return (
-    <div className="flex min-h-0 flex-col gap-4">
+    <div className="flex h-full min-h-0 flex-col gap-4">
       <div className="flex flex-col gap-2">
         <div className="flex items-baseline justify-between">
           <h2 className="text-lg font-medium tracking-[-0.2px]">Contents</h2>
@@ -60,7 +60,7 @@ export function BookToc({
         </div>
         <p className="text-xs text-txt-secondary">Reading time · {formatMinutes(Math.round((progress?.readingSeconds ?? 0) / 60))}</p>
       </div>
-      <div className="-mr-2 flex max-h-[calc(100dvh-330px)] min-h-[300px] flex-col gap-1 overflow-y-auto pr-2 scrollbar-thin">
+      <div className="-mr-2 flex max-h-[60vh] min-h-0 flex-1 flex-col gap-1 overflow-y-auto pr-2 scrollbar-thin xl:max-h-none">
         {book.chapters.map((c) => {
           const cs = stats.byChapter.find((x) => x.chapter.id === c.id)!
           const isOpen = open.has(c.id)
