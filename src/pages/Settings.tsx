@@ -434,7 +434,7 @@ function DangerZone() {
         open={confirmReset}
         onOpenChange={setConfirmReset}
         title="Reset all data?"
-        description="This deletes every session, task, drill score, journal entry and roadmap check. It cannot be undone."
+        description="This deletes every session, task, drill score, journal entry, roadmap edit, reading progress and the book PDFs stored in this browser. It cannot be undone."
         requireText="RESET"
         confirmLabel="Reset everything"
         onConfirm={resetAll}

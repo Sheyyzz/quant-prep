@@ -1,4 +1,4 @@
-import type { AppData, AutoProgress, Milestone } from './types'
+import type { AppData, AutoProgress, BookProgress, Milestone } from './types'
 
 const AUTO = /^(none|zetamac50|book:[a-z0-9-]+)$/
 
@@ -21,8 +21,33 @@ export function normalizeMilestones(list: Milestone[]): Milestone[] {
   })
 }
 
+function normalizeBooks(books: unknown): Record<string, BookProgress> {
+  if (!books || typeof books !== 'object' || Array.isArray(books)) return {}
+  const out: Record<string, BookProgress> = {}
+  for (const [id, p] of Object.entries(books as Record<string, Partial<BookProgress>>)) {
+    if (!p || typeof p !== 'object') continue
+    out[id] = {
+      lastPdfPage: Number.isInteger(p.lastPdfPage) && (p.lastPdfPage as number) > 0 ? (p.lastPdfPage as number) : 1,
+      currentProblemId: typeof p.currentProblemId === 'string' ? p.currentProblemId : undefined,
+      statuses: Array.isArray(p.statuses) ? p.statuses : [],
+      readingSeconds: typeof p.readingSeconds === 'number' && p.readingSeconds >= 0 ? p.readingSeconds : 0,
+    }
+  }
+  return out
+}
+
+/** Fills collections and fields added after the first release. */
 export function normalizeAppData(data: AppData): AppData {
-  return { ...data, milestones: normalizeMilestones(data.milestones ?? []) }
+  return {
+    ...data,
+    subjects: data.subjects ?? [],
+    sessions: data.sessions ?? [],
+    tasks: data.tasks ?? [],
+    logs: data.logs ?? [],
+    drills: data.drills ?? [],
+    milestones: normalizeMilestones(data.milestones ?? []),
+    books: normalizeBooks(data.books),
+  }
 }
 
 /** Milestones sorted by month, then order. */

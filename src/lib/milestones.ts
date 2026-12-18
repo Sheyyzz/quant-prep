@@ -1,3 +1,4 @@
+import { bookStats, getBook } from '@/data/books'
 import type { AppData, AutoProgress, DrillScore } from '@/data/types'
 
 export const ZETAMAC_GOAL = 50
@@ -21,12 +22,9 @@ export interface AutoState {
   met: boolean
 }
 
-type BookPercent = (bookId: string, data: AppData) => { solved: number; total: number } | null
-
-let bookPercent: BookPercent = () => null
-/** Lets the library plug book progress in without a circular import. */
-export function registerBookProgress(fn: BookPercent) {
-  bookPercent = fn
+function bookPercent(bookId: string, data: AppData) {
+  const book = getBook(bookId)
+  return book ? bookStats(book, data.books[bookId]) : null
 }
 
 export const AUTO_LABEL: Record<string, string> = {

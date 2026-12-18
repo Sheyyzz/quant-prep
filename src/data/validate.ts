@@ -19,6 +19,23 @@ function checkArray(
   return bad === -1 ? null : `"${key}[${bad}]" is invalid`
 }
 
+const STATUSES = ['todo', 'solved', 'review', 'skipped']
+
+/** `books` is optional (added later); when present it must be { [bookId]: progress }. */
+function validateBooks(books: unknown): string | null {
+  if (books === undefined) return null
+  if (!isObj(books)) return '"books" must be an object'
+  for (const [id, p] of Object.entries(books)) {
+    if (!isObj(p)) return `"books.${id}" is invalid`
+    if (p.statuses !== undefined) {
+      if (!Array.isArray(p.statuses)) return `"books.${id}.statuses" must be an array`
+      const bad = p.statuses.findIndex((s) => !isObj(s) || !isStr(s.problemId) || !STATUSES.includes(s.status as string))
+      if (bad !== -1) return `"books.${id}.statuses[${bad}]" is invalid`
+    }
+  }
+  return null
+}
+
 /** Validates an imported JSON export (version 1). */
 export function validateAppData(input: unknown): ValidationResult {
   if (!isObj(input)) return { ok: false, error: 'File is not a JSON object.' }
@@ -47,6 +64,7 @@ export function validateAppData(input: unknown): ValidationResult {
         (m.targetDate === undefined || isISODate(m.targetDate)) &&
         (m.autoProgress === undefined || isAutoProgress(m.autoProgress)),
     ),
+    validateBooks(input.books),
   ].filter(Boolean)
   if (errors.length) return { ok: false, error: errors[0] as string }
 

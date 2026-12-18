@@ -58,9 +58,12 @@ interface Task      { id; title; subjectId?; dueDate?: ISODate; priority: 'low'|
                       done: boolean; createdAt: string; completedAt?: string }
 interface LogEntry  { id; date: ISODate; minutes: number; subjectId; note? }   // feeds stats
 interface DrillScore{ id; date: string /* ISO datetime */; score: number; durationSec: number;
-                      ops?: string[] /* e.g. ['+','−','×','÷'] */ }
+                      ops?: string[]; source?: 'builtin' | 'zetamac'; opStats?: { op; count; avgSec }[] }
 interface Milestone { id; title; description?; month: 'yyyy-MM'; tracks: Track[] /* [] = all */;
-                      done: boolean; doneAt?: string }
+                      order: number; done: boolean; doneAt?: string; targetDate?: ISODate;
+                      autoProgress?: 'none' | 'zetamac50' | `book:${string}` }
+interface BookProgress { lastPdfPage: number; currentProblemId?: string; readingSeconds: number;
+                         statuses: { problemId; status: 'todo'|'solved'|'review'|'skipped'; updatedAt }[] }
 
 interface AppData {
   version: 1
@@ -71,6 +74,7 @@ interface AppData {
   logs: LogEntry[]
   drills: DrillScore[]
   milestones: Milestone[]
+  books: Record<string, BookProgress>   // keyed by book id ('green-book')
 }
 ```
 
@@ -101,3 +105,14 @@ interface StorageAdapter {
 ## Design
 
 Figma (all desktop screens, dialogs, states, components): https://www.figma.com/design/mJRCtxggW2hQz5mVJEVLXb
+
+### Library (books)
+
+- `src/data/books/` holds book indexes (`BookIndex`: chapters → sections → problems, printed page numbers
+  and `pdfPageOffset`). `greenBook.ts` is built from the table of contents only.
+- The PDF is the user's own copy, stored in IndexedDB (`src/lib/idb.ts`, key `quant-prep:book:<bookId>`),
+  never in the repo, the bundle or the JSON export. Only `AppData.books` (progress) is exported.
+- Position detection: `printedPage = pdfPage - pdfPageOffset` → chapter/section = last entry with
+  `page <= printedPage`; problems on the page = those starting on it plus the one started before it.
+- Milestones with `autoProgress` are checked by `<AutoMilestones />` when their condition becomes met
+  (`book:<id>` at 100% solved, `zetamac50` after 5 runs in a row ≥ 50).

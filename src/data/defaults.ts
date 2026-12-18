@@ -75,6 +75,7 @@ export function emptyData(profile: Profile = DEFAULT_PROFILE): AppData {
     logs: [],
     drills: [],
     milestones: defaultMilestones(),
+    books: {},
   }
 }
 
@@ -177,5 +178,20 @@ export function demoData(today = new Date(), profile: Profile = DEFAULT_PROFILE)
   }
 
   const milestones = defaultMilestones()
-  return { version: 1, profile, subjects: DEFAULT_SUBJECTS.map((s) => ({ ...s })), sessions, tasks, logs, drills, milestones }
+  // Green Book: brain teasers under way (statuses only; the PDF is the user's own copy).
+  const at = subDays(today, 1).toISOString()
+  const solved = ['2.1:0', '2.1:1', '2.2:0', '2.2:1', '2.2:2', '2.2:3', '2.2:5']
+  const books = {
+    'green-book': {
+      lastPdfPage: 7 + 16,
+      currentProblemId: '2.2:4',
+      readingSeconds: 3 * 3600 + 20 * 60,
+      statuses: [
+        ...solved.map((problemId) => ({ problemId, status: 'solved' as const, updatedAt: at })),
+        { problemId: '2.2:4', status: 'review' as const, updatedAt: at },
+      ],
+    },
+  }
+
+  return { version: 1, profile, subjects: DEFAULT_SUBJECTS.map((s) => ({ ...s })), sessions, tasks, logs, drills, milestones, books }
 }

@@ -94,6 +94,21 @@ export interface Milestone {
   autoProgress?: AutoProgress
 }
 
+export interface ProblemStatus {
+  problemId: string
+  status: 'todo' | 'solved' | 'review' | 'skipped'
+  updatedAt: string
+}
+
+/** Reading progress for one book of the Library (the PDF itself is never part of AppData). */
+export interface BookProgress {
+  lastPdfPage: number
+  currentProblemId?: string
+  statuses: ProblemStatus[]
+  /** Active reading time in seconds. */
+  readingSeconds: number
+}
+
 export interface AppData {
   version: 1
   profile: Profile
@@ -103,9 +118,11 @@ export interface AppData {
   logs: LogEntry[]
   drills: DrillScore[]
   milestones: Milestone[]
+  /** Keyed by book id, e.g. 'green-book'. */
+  books: Record<string, BookProgress>
 }
 
-export type CollectionKey = Exclude<keyof AppData, 'version' | 'profile'>
+export type CollectionKey = Exclude<keyof AppData, 'version' | 'profile' | 'books'>
 export const DATA_KEYS: (keyof AppData)[] = [
   'version',
   'profile',
@@ -115,4 +132,5 @@ export const DATA_KEYS: (keyof AppData)[] = [
   'logs',
   'drills',
   'milestones',
+  'books',
 ]

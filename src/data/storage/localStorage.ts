@@ -15,7 +15,11 @@ export class LocalStorageAdapter implements StorageAdapter {
       const out: Record<string, unknown> = {}
       for (const k of DATA_KEYS) {
         const raw = localStorage.getItem(this.key(k))
-        if (raw === null) return null
+        // Collections added in later releases may be missing: normalizeAppData fills them.
+        if (raw === null) {
+          if (k === 'profile') return null
+          continue
+        }
         out[k] = JSON.parse(raw)
       }
       return out as unknown as AppData

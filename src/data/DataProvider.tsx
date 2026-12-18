@@ -1,6 +1,8 @@
 import { useCallback, useEffect, useMemo, useRef, useState, type ReactNode } from 'react'
 import { DataContext, type DataContextValue } from './context'
+import { emptyProgress } from './books'
 import { demoData, emptyData } from './defaults'
+import { clearFiles } from '@/lib/idb'
 import { normalizeAppData } from './normalize'
 import { createStorage } from './storage'
 import type { AppData, CollectionKey, Profile } from './types'
@@ -87,12 +89,21 @@ export function DataProvider({ children }: { children: ReactNode }) {
         mutate(key, (items) => items.filter((x) => x.id !== id))
       },
       setCollection,
+      setBookProgress(bookId, update) {
+        setData((prev) => {
+          if (!prev) return prev
+          const books = { ...prev.books, [bookId]: update(prev.books[bookId] ?? emptyProgress()) }
+          persist('books', books)
+          return { ...prev, books }
+        })
+      },
       replaceAll,
       loadDemo() {
         replaceAll(demoData(new Date(), data.profile))
       },
       resetAll() {
         void storage.clear()
+        void clearFiles().catch(() => undefined)
         setData(demoData())
         setFirstRun(true)
       },

@@ -9,6 +9,7 @@ const TasksPage = lazy(() => import('./pages/Tasks'))
 const TrainingPage = lazy(() => import('./pages/Training'))
 const JournalPage = lazy(() => import('./pages/Journal'))
 const RoadmapPage = lazy(() => import('./pages/Roadmap'))
+const LibraryPage = lazy(() => import('./pages/Library'))
 const SettingsPage = lazy(() => import('./pages/Settings'))
 
 function PageFallback() {
@@ -26,6 +27,7 @@ export default function App() {
             ['tasks', TasksPage],
             ['training', TrainingPage],
             ['journal', JournalPage],
+            ['library', LibraryPage],
             ['roadmap', RoadmapPage],
             ['settings', SettingsPage],
           ] as const
