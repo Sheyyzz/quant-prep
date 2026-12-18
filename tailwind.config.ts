@@ -7,6 +7,8 @@ export default {
   theme: {
     container: { center: true, padding: '1rem' },
     extend: {
+      // Short windows (laptops, browser zoom): compact the sidebar.
+      screens: { short: { raw: '(max-height: 760px)' } },
       fontFamily: {
         sans: ['Jost', 'Outfit', 'ui-sans-serif', 'system-ui', 'sans-serif'],
       },
