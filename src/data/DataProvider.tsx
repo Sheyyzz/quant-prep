@@ -1,0 +1,111 @@
+import { useCallback, useEffect, useMemo, useRef, useState, type ReactNode } from 'react'
+import { DataContext, type DataContextValue } from './context'
+import { demoData, emptyData } from './defaults'
+import { createStorage } from './storage'
+import type { AppData, CollectionKey, Profile } from './types'
+
+type Item<K extends CollectionKey> = AppData[K][number]
+
+export function DataProvider({ children }: { children: ReactNode }) {
+  const storage = useRef(createStorage()).current
+  const [data, setData] = useState<AppData | null>(null)
+  const [firstRun, setFirstRun] = useState(false)
+
+  useEffect(() => {
+    let alive = true
+    storage.load().then((stored) => {
+      if (!alive) return
+      if (stored) {
+        setData(stored)
+      } else {
+        // Preview with demo data until onboarding decides what to keep.
+        setData(demoData())
+        setFirstRun(true)
+      }
+    })
+    return () => {
+      alive = false
+    }
+  }, [storage])
+
+  const persist = useCallback(
+    <K extends keyof AppData>(key: K, value: AppData[K]) => {
+      if (!firstRun) void storage.save(key, value)
+    },
+    [firstRun, storage],
+  )
+
+  const setCollection = useCallback(
+    <K extends CollectionKey>(key: K, items: AppData[K]) => {
+      setData((prev) => (prev ? { ...prev, [key]: items } : prev))
+      persist(key, items)
+    },
+    [persist],
+  )
+
+  const mutate = useCallback(
+    <K extends CollectionKey>(key: K, fn: (items: Item<K>[]) => Item<K>[]) => {
+      setData((prev) => {
+        if (!prev) return prev
+        const next = fn(prev[key] as Item<K>[]) as AppData[K]
+        persist(key, next)
+        return { ...prev, [key]: next }
+      })
+    },
+    [persist],
+  )
+
+  const replaceAll = useCallback(
+    (next: AppData) => {
+      setData(next)
+      setFirstRun(false)
+      void storage.replaceAll(next)
+    },
+    [storage],
+  )
+
+  const value = useMemo<DataContextValue | null>(() => {
+    if (!data) return null
+    return {
+      data,
+      firstRun,
+      setProfile(profile: Profile) {
+        setData((prev) => (prev ? { ...prev, profile } : prev))
+        persist('profile', profile)
+      },
+      upsert(key, item) {
+        mutate(key, (items) => {
+          const i = items.findIndex((x) => x.id === item.id)
+          if (i === -1) return [...items, item]
+          const copy = items.slice()
+          copy[i] = item
+          return copy
+        })
+      },
+      remove(key, id) {
+        mutate(key, (items) => items.filter((x) => x.id !== id))
+      },
+      setCollection,
+      replaceAll,
+      loadDemo() {
+        replaceAll(demoData(new Date(), data.profile))
+      },
+      resetAll() {
+        void storage.clear()
+        setData(demoData())
+        setFirstRun(true)
+      },
+      completeOnboarding(profile, withDemo) {
+        replaceAll(withDemo ? demoData(new Date(), profile) : emptyData(profile))
+      },
+      exportJSON() {
+        return JSON.stringify(data, null, 2)
+      },
+    }
+  }, [data, firstRun, mutate, persist, replaceAll, setCollection, storage])
+
+  if (!value) {
+    return <div className="grid min-h-screen place-items-center text-sm text-txt-secondary">Loading…</div>
+  }
+  return <DataContext.Provider value={value}>{children}</DataContext.Provider>
+}

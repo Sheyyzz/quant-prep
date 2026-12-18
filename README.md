@@ -1,54 +1,70 @@
-# React + TypeScript + Vite
+# Quant Prep
 
-This template provides a minimal setup to get React working in Vite with HMR and some ESLint rules.
+A personal study cockpit for **quant interviews** (trader, dev, researcher) and **cyber** roles.
+Plan sessions, track tasks, drill mental math Zetamac-style, log study hours and follow a
+January → July 2027 roadmap up to the day applications open.
 
-Currently, two official plugins are available:
+Built with React 19 + TypeScript + Vite, Tailwind CSS, shadcn/ui-style primitives (Radix),
+Recharts and React Router. Design source: [Figma](https://www.figma.com/design/mJRCtxggW2hQz5mVJEVLXb).
 
-- [@vitejs/plugin-react](https://github.com/vitejs/vite-plugin-react/blob/main/packages/plugin-react) uses [Babel](https://babeljs.io/) for Fast Refresh
-- [@vitejs/plugin-react-swc](https://github.com/vitejs/vite-plugin-react/blob/main/packages/plugin-react-swc) uses [SWC](https://swc.rs/) for Fast Refresh
+## Features
 
-## Expanding the ESLint configuration
+| View | What it does |
+| --- | --- |
+| **Dashboard** | Today's tasks, completed tasks, total hours, weekly hours chart, profile & streak, week strip with a day timeline of sessions, subjects, countdown to applications. |
+| **Calendar** | Month and week views. Create, edit and delete study sessions (title, date, start, end, subject, notes). |
+| **Tasks** | To-do list with subject, due date and priority. Filters: All / Today / Upcoming / Overdue / Completed + subject + priority, sorting, quick add, progress by subject. |
+| **Training** | Zetamac-style arithmetic drill (30/60/120/180 s, + − × ÷, configurable ranges; − and ÷ are + and × in reverse). Answers validate on every keystroke. Results dialog with per-operation breakdown, score history chart and recent runs. A “Play on zetamac.com” link and a field to log scores made there: both sources count in the history and for the “Zetamac 50+” milestone (five 50+ runs in a row). |
+| **Journal** | Log study sessions (date, duration, subject, note). Feeds the dashboard stats. Hours by subject and a 12-week activity heatmap. |
+| **Roadmap** | Checkable milestones Jan–Jul 2027 filtered by track (Green Book, Heard on the Street, Zetamac 50+, NeetCode 150, Natenberg / Shreve, PortSwigger, CTFs, mock interviews…), overall progress, live countdown, custom milestones. |
+| **Settings** | Profile, subjects (add / rename / recolor / delete), JSON export and validated import, load demo data, reset everything (type `RESET`). |
 
-If you are developing a production application, we recommend updating the configuration to enable type-aware lint rules:
+On first launch an onboarding screen asks for your name, track, target date and weekly goal,
+then starts with demo data (or an empty workspace).
 
-```js
-export default tseslint.config({
-  extends: [
-    // Remove ...tseslint.configs.recommended and replace with this
-    ...tseslint.configs.recommendedTypeChecked,
-    // Alternatively, use this for stricter rules
-    ...tseslint.configs.strictTypeChecked,
-    // Optionally, add this for stylistic rules
-    ...tseslint.configs.stylisticTypeChecked,
-  ],
-  languageOptions: {
-    // other options...
-    parserOptions: {
-      project: ['./tsconfig.node.json', './tsconfig.app.json'],
-      tsconfigRootDir: import.meta.dirname,
-    },
-  },
-})
+## Run locally
+
+Requirements: Node.js 20+ and npm.
+
+```bash
+npm install
+npm run dev        # http://localhost:5173
 ```
 
-You can also install [eslint-plugin-react-x](https://github.com/Rel1cx/eslint-react/tree/main/packages/plugins/eslint-plugin-react-x) and [eslint-plugin-react-dom](https://github.com/Rel1cx/eslint-react/tree/main/packages/plugins/eslint-plugin-react-dom) for React-specific lint rules:
+Other scripts:
 
-```js
-// eslint.config.js
-import reactX from 'eslint-plugin-react-x'
-import reactDom from 'eslint-plugin-react-dom'
-
-export default tseslint.config({
-  plugins: {
-    // Add the react-x and react-dom plugins
-    'react-x': reactX,
-    'react-dom': reactDom,
-  },
-  rules: {
-    // other rules...
-    // Enable its recommended typescript rules
-    ...reactX.configs['recommended-typescript'].rules,
-    ...reactDom.configs.recommended.rules,
-  },
-})
+```bash
+npm run build      # type-check (tsc -b) + production build into dist/
+npm run preview    # serve the production build on http://localhost:4173
+npm run lint       # ESLint
 ```
+
+## Deploy to Vercel
+
+1. Push the repository to GitHub.
+2. In Vercel, **Add New → Project** and import the repository.
+3. Settings: **Framework preset** `Vite`, **Build command** `npm run build`, **Output directory** `dist`.
+4. Deploy. `vercel.json` already rewrites every path to `index.html`, so deep links such as
+   `/calendar` or `/tasks?filter=today` work after a refresh.
+
+No environment variables are needed.
+
+## Data & privacy
+
+- Everything is stored **locally in your browser** (`localStorage`), one key per collection:
+  `quant-prep:v1:profile`, `quant-prep:v1:sessions`, `quant-prep:v1:tasks`, `quant-prep:v1:logs`,
+  `quant-prep:v1:drills`, `quant-prep:v1:milestones`, `quant-prep:v1:subjects`, `quant-prep:v1:version`.
+  Nothing is sent to a server. Clearing site data, or using another browser or device, starts from scratch.
+- **Export** (Settings → Your data) downloads `quant-prep-backup-YYYY-MM-DD.json`, a single `AppData`
+  object with `version: 1`. Export regularly.
+- **Import** accepts the same file. It is validated (version, profile, every collection's shape)
+  before a confirmation dialog, and it **replaces** all current data.
+- The drill settings (duration, operations, ranges) are remembered separately under
+  `quant-prep:ui:drill-config`.
+
+### Architecture
+
+See [`docs/ARCHITECTURE.md`](docs/ARCHITECTURE.md) for the file tree and data model. Persistence goes
+through a `StorageAdapter` interface (`load`, `save(key, value)`, `replaceAll`). The current
+implementation is `LocalStorageAdapter` (`src/data/storage/localStorage.ts`). A Supabase adapter can
+be added in `src/data/storage/` and selected in `src/data/storage/index.ts` with no UI change.

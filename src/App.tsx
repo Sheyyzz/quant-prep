@@ -1,35 +1,47 @@
-import { useState } from 'react'
-import reactLogo from './assets/react.svg'
-import viteLogo from '/vite.svg'
-import './App.css'
+import { lazy, Suspense } from 'react'
+import { Navigate, Route, Routes } from 'react-router-dom'
+import { AppShell } from './components/layout/AppShell'
+import Dashboard from './pages/Dashboard'
 
-function App() {
-  const [count, setCount] = useState(0)
+// Secondary views are split into their own chunks.
+const CalendarPage = lazy(() => import('./pages/Calendar'))
+const TasksPage = lazy(() => import('./pages/Tasks'))
+const TrainingPage = lazy(() => import('./pages/Training'))
+const JournalPage = lazy(() => import('./pages/Journal'))
+const RoadmapPage = lazy(() => import('./pages/Roadmap'))
+const SettingsPage = lazy(() => import('./pages/Settings'))
 
-  return (
-    <>
-      <div>
-        <a href="https://vite.dev" target="_blank">
-          <img src={viteLogo} className="logo" alt="Vite logo" />
-        </a>
-        <a href="https://react.dev" target="_blank">
-          <img src={reactLogo} className="logo react" alt="React logo" />
-        </a>
-      </div>
-      <h1>Vite + React</h1>
-      <div className="card">
-        <button onClick={() => setCount((count) => count + 1)}>
-          count is {count}
-        </button>
-        <p>
-          Edit <code>src/App.tsx</code> and save to test HMR
-        </p>
-      </div>
-      <p className="read-the-docs">
-        Click on the Vite and React logos to learn more
-      </p>
-    </>
-  )
+function PageFallback() {
+  return <div className="flex-1 animate-pulse rounded-4xl bg-white/60" aria-busy="true" aria-label="Loading" />
 }
 
-export default App
+export default function App() {
+  return (
+    <Routes>
+      <Route element={<AppShell />}>
+        <Route index element={<Dashboard />} />
+        {(
+          [
+            ['calendar', CalendarPage],
+            ['tasks', TasksPage],
+            ['training', TrainingPage],
+            ['journal', JournalPage],
+            ['roadmap', RoadmapPage],
+            ['settings', SettingsPage],
+          ] as const
+        ).map(([path, Page]) => (
+          <Route
+            key={path}
+            path={path}
+            element={
+              <Suspense fallback={<PageFallback />}>
+                <Page />
+              </Suspense>
+            }
+          />
+        ))}
+        <Route path="*" element={<Navigate to="/" replace />} />
+      </Route>
+    </Routes>
+  )
+}

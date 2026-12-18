@@ -1,0 +1,176 @@
+import { addDays, startOfWeek, subDays } from 'date-fns'
+import { toISODate, WEEK_OPTS } from '@/lib/dates'
+import type { AppData, DrillScore, LogEntry, Milestone, Profile, Session, Subject, Task } from './types'
+
+export const APPLICATIONS_OPEN: string = '2027-07-01'
+
+export const SUBJECT_PALETTE = [
+  '#1F3FD1',
+  '#7C3AED',
+  '#0E8FD6',
+  '#0F9F6E',
+  '#E58A00',
+  '#E5484D',
+  '#DB2777',
+  '#121216',
+]
+
+export const DEFAULT_SUBJECTS: Subject[] = [
+  { id: 'sub-prob', name: 'Probability', color: '#1F3FD1' },
+  { id: 'sub-math', name: 'Mental math', color: '#7C3AED' },
+  { id: 'sub-cpp', name: 'C++', color: '#0E8FD6' },
+  { id: 'sub-ml', name: 'Stats / ML', color: '#0F9F6E' },
+  { id: 'sub-mm', name: 'Market making', color: '#E58A00' },
+  { id: 'sub-cyber', name: 'Cyber', color: '#E5484D' },
+]
+
+export const DEFAULT_PROFILE: Profile = {
+  name: 'Alex Johnson',
+  track: 'trader',
+  school: 'KTH Royal Institute of Technology',
+  goal: 'Quant Trader internship, summer 2028',
+  targetDate: APPLICATIONS_OPEN,
+  weeklyGoalHours: 12,
+}
+
+type MilestoneSeed = Omit<Milestone, 'done' | 'doneAt'>
+
+export const DEFAULT_MILESTONES: MilestoneSeed[] = [
+  { id: 'ms-greenbook-1', month: '2027-01', tracks: ['trader', 'researcher', 'dev'], title: 'Green Book — chapters 1–3', description: 'Brain teasers, calculus & linear algebra, probability theory basics.' },
+  { id: 'ms-zetamac-35', month: '2027-01', tracks: ['trader', 'researcher'], title: 'Zetamac 35+', description: 'Daily 120 s drills, default settings.' },
+  { id: 'ms-portswigger-1', month: '2027-01', tracks: ['cyber'], title: 'PortSwigger Academy — SQLi & XSS', description: 'All apprentice + practitioner labs for both topics.' },
+  { id: 'ms-neetcode-50', month: '2027-02', tracks: ['dev', 'trader', 'researcher'], title: 'NeetCode 150 — first 50', description: 'Arrays, two pointers, sliding window, stack, binary search.' },
+  { id: 'ms-greenbook-full', month: '2027-02', tracks: ['trader', 'researcher', 'dev'], title: 'Green Book — full', description: 'Finish stochastic processes, finance and algorithms chapters.' },
+  { id: 'ms-heard', month: '2027-03', tracks: ['trader', 'researcher'], title: 'Heard on the Street', description: 'Quantitative questions, all sections, with timed redo.' },
+  { id: 'ms-ctf-1', month: '2027-03', tracks: ['cyber'], title: 'First CTF (team)', description: 'Play a weekend CTF and write up 3 challenges.' },
+  { id: 'ms-zetamac-50', month: '2027-04', tracks: ['trader', 'researcher'], title: 'Zetamac 50+', description: 'Consistent 50+ over a week of runs.' },
+  { id: 'ms-natenberg', month: '2027-04', tracks: ['trader'], title: 'Natenberg — Option Volatility & Pricing', description: 'Parts I–III, Greeks and volatility trading strategies.' },
+  { id: 'ms-shreve', month: '2027-04', tracks: ['researcher'], title: 'Shreve — Stochastic Calculus I', description: 'Binomial model, martingales, risk-neutral pricing.' },
+  { id: 'ms-portswigger-2', month: '2027-04', tracks: ['cyber'], title: 'PortSwigger Academy — full apprentice path', description: 'Auth, access control, SSRF, deserialization.' },
+  { id: 'ms-neetcode-150', month: '2027-05', tracks: ['dev', 'trader', 'researcher', 'cyber'], title: 'NeetCode 150 — complete', description: 'Trees, graphs, DP, heaps, intervals.' },
+  { id: 'ms-cpp', month: '2027-05', tracks: ['dev'], title: 'Low-latency C++ project', description: 'Order book + matching engine with benchmarks.' },
+  { id: 'ms-ctf-2', month: '2027-05', tracks: ['cyber'], title: 'CTF top 25%', description: 'Finish in the top quarter of a rated CTFtime event.' },
+  { id: 'ms-mock-1', month: '2027-06', tracks: [], title: 'Mock interviews ×5', description: 'Book 5 mocks with peers, log feedback in the journal.' },
+  { id: 'ms-cv', month: '2027-06', tracks: [], title: 'CV & applications list ready', description: 'One-page CV reviewed, 30 firms shortlisted with deadlines.' },
+  { id: 'ms-apply', month: '2027-07', tracks: [], title: 'Applications open — apply', description: 'Submit the first wave of applications on day one.' },
+]
+
+export function defaultMilestones(): Milestone[] {
+  return DEFAULT_MILESTONES.map((m) => ({ ...m, done: false }))
+}
+
+/** Empty workspace: profile + subjects + roadmap, no activity. */
+export function emptyData(profile: Profile = DEFAULT_PROFILE): AppData {
+  return {
+    version: 1,
+    profile,
+    subjects: DEFAULT_SUBJECTS.map((s) => ({ ...s })),
+    sessions: [],
+    tasks: [],
+    logs: [],
+    drills: [],
+    milestones: defaultMilestones(),
+  }
+}
+
+/** Deterministic pseudo-random so demo data looks the same on each load. */
+function rng(seed: number) {
+  let s = seed
+  return () => {
+    s = (s * 1664525 + 1013904223) % 4294967296
+    return s / 4294967296
+  }
+}
+
+/** Realistic demo workspace relative to `today`. */
+export function demoData(today = new Date(), profile: Profile = DEFAULT_PROFILE): AppData {
+  const rand = rng(42)
+  const d = (offset: number) => toISODate(addDays(today, offset))
+  const weekStart = startOfWeek(today, WEEK_OPTS)
+  const w = (dayIdx: number) => toISODate(addDays(weekStart, dayIdx))
+  const sub = (i: number) => DEFAULT_SUBJECTS[i].id
+
+  const sessions: Session[] = [
+    { id: 'demo-s1', title: 'Zetamac drill ×3', date: d(0), start: '09:00', end: '09:45', subjectId: sub(1) },
+    { id: 'demo-s2', title: 'Green Book ch. 4 — Probability', date: d(0), start: '11:00', end: '12:45', subjectId: sub(0) },
+    { id: 'demo-s3', title: 'Mock interview with Sam', date: d(0), start: '14:00', end: '15:30', subjectId: sub(4), notes: 'Market-making game + 2 brainteasers.' },
+    { id: 'demo-s4', title: 'PortSwigger: SQLi labs', date: d(0), start: '16:00', end: '18:00', subjectId: sub(5) },
+    { id: 'demo-s5', title: 'NeetCode — sliding window', date: w(0), start: '10:00', end: '11:30', subjectId: sub(2) },
+    { id: 'demo-s6', title: 'Linear regression recap', date: w(1), start: '14:00', end: '15:30', subjectId: sub(3) },
+    { id: 'demo-s7', title: 'Expected value drills', date: w(2), start: '09:30', end: '11:00', subjectId: sub(0) },
+    { id: 'demo-s8', title: 'C++ move semantics', date: w(3), start: '13:00', end: '14:30', subjectId: sub(2) },
+    { id: 'demo-s9', title: 'Weekly review', date: w(6), start: '17:00', end: '18:00', subjectId: sub(0) },
+    { id: 'demo-s10', title: 'Options basics — Natenberg ch. 1', date: d(3), start: '10:00', end: '12:00', subjectId: sub(4) },
+    { id: 'demo-s11', title: 'OverTheWire Bandit', date: d(5), start: '15:00', end: '17:00', subjectId: sub(5) },
+    { id: 'demo-s12', title: 'Mental math sprint', date: d(-6), start: '08:30', end: '09:00', subjectId: sub(1) },
+  ]
+
+  const created = subDays(today, 10).toISOString()
+  const tasks: Task[] = [
+    { id: 'demo-t1', title: 'Finish Green Book chapter 4 exercises', subjectId: sub(0), dueDate: d(0), priority: 'high', done: false, createdAt: created },
+    { id: 'demo-t2', title: 'Three Zetamac runs above 40', subjectId: sub(1), dueDate: d(0), priority: 'medium', done: false, createdAt: created },
+    { id: 'demo-t3', title: 'Solve NeetCode "Longest Repeating Character Replacement"', subjectId: sub(2), dueDate: d(-1), priority: 'high', done: false, createdAt: created },
+    { id: 'demo-t4', title: 'Write up the SQLi blind lab', subjectId: sub(5), dueDate: d(-2), priority: 'low', done: false, createdAt: created },
+    { id: 'demo-t5', title: 'Read Natenberg ch. 2 — Contract specs', subjectId: sub(4), dueDate: d(2), priority: 'medium', done: false, createdAt: created },
+    { id: 'demo-t6', title: 'Implement a lock-free SPSC queue', subjectId: sub(2), dueDate: d(6), priority: 'low', done: false, createdAt: created },
+    { id: 'demo-t7', title: 'Review bias–variance trade-off', subjectId: sub(3), dueDate: d(4), priority: 'medium', done: false, createdAt: created },
+    { id: 'demo-t8', title: 'Book a mock interview for next week', subjectId: sub(4), dueDate: d(1), priority: 'high', done: false, createdAt: created },
+  ]
+  // Completed history
+  const doneTitles = [
+    'Green Book ch. 3 problems', 'Bayes theorem flashcards', 'Zetamac 35 streak', 'Two-sum variations',
+    'Read "Heard on the Street" intro', 'C++ smart pointers notes', 'Kelly criterion derivation',
+    'XSS reflected labs', 'Coin-flip game EV', 'Regression assumptions', 'Binary search drills',
+    'Martingale intro', 'Market-making game rules', 'Hash map internals', 'Burp Suite setup',
+  ]
+  doneTitles.forEach((title, i) => {
+    const doneDay = subDays(today, Math.floor(i * 1.6) + 1)
+    tasks.push({
+      id: `demo-td${i}`,
+      title,
+      subjectId: sub(i % 6),
+      dueDate: toISODate(doneDay),
+      priority: (['low', 'medium', 'high'] as const)[i % 3],
+      done: true,
+      createdAt: subDays(doneDay, 3).toISOString(),
+      completedAt: doneDay.toISOString(),
+    })
+  })
+
+  // ~12 weeks of logs, skewed so this week looks active.
+  const logs: LogEntry[] = []
+  const notes = ['Focused block', 'Review + flashcards', 'Timed problems', 'Read & summarised', 'Labs', '']
+  for (let back = 83; back >= 0; back--) {
+    const day = subDays(today, back)
+    const skip = rand() < (back > 30 ? 0.35 : 0.15)
+    if (skip) continue
+    const count = 1 + Math.floor(rand() * 2.3)
+    for (let k = 0; k < count; k++) {
+      const minutes = 25 + Math.round(rand() * 8) * 10
+      logs.push({
+        id: `demo-l${back}-${k}`,
+        date: toISODate(day),
+        minutes,
+        subjectId: sub(Math.floor(rand() * 6)),
+        note: notes[Math.floor(rand() * notes.length)] || undefined,
+      })
+    }
+  }
+
+  const drills: DrillScore[] = []
+  for (let i = 0; i < 24; i++) {
+    const at = subDays(today, 48 - i * 2) // last demo run is 2 days ago
+    at.setHours(8 + (i % 10), (i * 7) % 60)
+    drills.push({
+      id: `demo-d${i}`,
+      date: at.toISOString(),
+      score: Math.round(22 + i * 0.9 + rand() * 6),
+      durationSec: 120,
+      ops: ['+', '−', '×', '÷'],
+      source: i % 4 === 3 ? 'zetamac' : 'builtin',
+    })
+  }
+
+  const milestones = defaultMilestones()
+  return { version: 1, profile, subjects: DEFAULT_SUBJECTS.map((s) => ({ ...s })), sessions, tasks, logs, drills, milestones }
+}

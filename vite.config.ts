@@ -7,4 +7,16 @@ export default defineConfig({
   resolve: {
     alias: { '@': path.resolve(__dirname, './src') },
   },
+  build: {
+    rollupOptions: {
+      output: {
+        manualChunks(id) {
+          if (!id.includes('node_modules')) return
+          if (/recharts|d3-|victory|decimal\.js|eventemitter3|immer|redux|reselect/.test(id)) return 'charts'
+          if (/react-dom|react-router|scheduler|\/react\//.test(id)) return 'react'
+          return 'vendor'
+        },
+      },
+    },
+  },
 })
