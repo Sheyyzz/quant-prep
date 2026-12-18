@@ -1,377 +1,493 @@
-import { useMemo, useState } from 'react'
+import { useEffect, useMemo, useState, type FormEvent, type ReactNode } from 'react'
 import { Link } from 'react-router-dom'
-import { addWeeks, format, isSameDay, isToday, isWeekend, subDays } from 'date-fns'
-import { Area, AreaChart, CartesianGrid, ResponsiveContainer, Tooltip, XAxis, YAxis } from 'recharts'
-import { CalendarPlus, ChevronLeft, ChevronRight, PenSquare, Plus, Search } from 'lucide-react'
-import decor from '@/assets/decor.svg'
-import { ContinueReadingCard } from '@/components/ContinueReadingCard'
+import { differenceInCalendarDays, endOfWeek, format, startOfWeek, subWeeks } from 'date-fns'
+import { ArrowRight, BookOpen, CalendarDays, CalendarPlus, Check, CheckSquare, Clock, Play, Plus, Square, Zap } from 'lucide-react'
 import { EmptyState } from '@/components/EmptyState'
+import { LogDialog } from '@/components/LogDialog'
 import { SessionDialog, type SessionDraft } from '@/components/SessionDialog'
-import { StatCard } from '@/components/StatCard'
-import { SubjectChip } from '@/components/SubjectChip'
-import { DayTimeline } from '@/components/DayTimeline'
+import { SubjectDot } from '@/components/SubjectChip'
 import { Badge } from '@/components/ui/badge'
 import { Button } from '@/components/ui/button'
-import { Card, CardHeader } from '@/components/ui/card'
+import { Card } from '@/components/ui/card'
+import { Checkbox } from '@/components/ui/checkbox'
+import { useToast } from '@/components/ui/toast-context'
+import { bookStats, flatProblems, GREEN_BOOK } from '@/data/books'
 import { useData, useSubjects } from '@/data/hooks'
-import { TRACK_LABEL } from '@/data/types'
-import { daysUntil, formatMinutes, fromISODate, toISODate, weekDays, weekRangeLabel } from '@/lib/dates'
-import {
-  completedSince,
-  hoursSince,
-  isOverdue,
-  streak,
-  thisWeekStartISO,
-  todaysTasks,
-  totalHours,
-  weeklyHours,
-} from '@/lib/stats'
-import { cn, initials, pluralize } from '@/lib/utils'
+import type { LogEntry, Session, Task } from '@/data/types'
+import { daysUntil, formatMinutes, minutesOf, todayISO, toISODate, WEEK_OPTS } from '@/lib/dates'
+import { BOOK_PDF_KEY, getFile } from '@/lib/idb'
+import { isOverdue, streak } from '@/lib/stats'
+import { cn, pluralize, uid } from '@/lib/utils'
 
-function fmtHours(h: number) {
-  return Number.isInteger(h) ? String(h) : h.toFixed(1)
+/* ---------- helpers ---------- */
+
+const ACTIVE_KEY = 'quant-prep:ui:active-session'
+type Active = { id: string; startedAt: number }
+
+function readActive(): Active | null {
+  try {
+    const raw = localStorage.getItem(ACTIVE_KEY)
+    return raw ? (JSON.parse(raw) as Active) : null
+  } catch {
+    return null
+  }
+}
+function writeActive(a: Active | null) {
+  try {
+    if (a) localStorage.setItem(ACTIVE_KEY, JSON.stringify(a))
+    else localStorage.removeItem(ACTIVE_KEY)
+  } catch {
+    /* per-browser convenience only */
+  }
 }
 
-type ChartPoint = { day: string; hours: number | null; minutes: number; isToday: boolean }
-
-function ChartTooltip({ active, payload }: { active?: boolean; payload?: { payload: ChartPoint }[] }) {
-  if (!active || !payload?.length) return null
-  const p = payload[0].payload
-  return (
-    <div className="rounded-xl bg-ink px-3 py-2 text-xs tracking-[0.1px] text-white">
-      {p.day} · {p.minutes ? formatMinutes(p.minutes) : 'no study'}
-    </div>
-  )
+function useNow(ms = 30_000) {
+  const [now, setNow] = useState(() => new Date())
+  useEffect(() => {
+    const t = window.setInterval(() => setNow(new Date()), ms)
+    return () => window.clearInterval(t)
+  }, [ms])
+  return now
 }
 
-function BandCursor(props: { points?: { x: number; y: number }[]; height?: number; top?: number }) {
-  const x = props.points?.[0]?.x
-  if (x === undefined) return null
-  return <rect x={x - 24} y={props.top ?? 0} width={48} height={props.height ?? 0} rx={10} fill="url(#qp-band)" />
+const isLogged = (s: Session, logs: LogEntry[]) =>
+  logs.some((l) => l.sessionId === s.id || (l.date === s.date && l.note === s.title && !l.sessionId))
+
+const fmtH = (h: number) => (Number.isInteger(h) ? String(h) : h.toFixed(1))
+
+function greeting(d: Date) {
+  const h = d.getHours()
+  return h < 5 ? 'Good evening' : h < 12 ? 'Good morning' : h < 18 ? 'Good afternoon' : 'Good evening'
 }
 
-function HoursChart() {
+/* ---------- page ---------- */
+
+export default function Dashboard() {
   const { data } = useData()
-  const points = useMemo<ChartPoint[]>(
-    () =>
-      weeklyHours(data.logs).map((d) => ({
-        day: format(fromISODate(d.iso), 'EEE'),
-        // Future days stay blank instead of dropping the curve to zero.
-        hours: d.iso > toISODate(new Date()) ? null : d.hours,
-        minutes: d.minutes,
-        isToday: isToday(fromISODate(d.iso)),
-      })),
-    [data.logs],
-  )
-  const max = Math.max(4, Math.ceil(Math.max(...points.map((p) => p.hours ?? 0))))
-  const todayLabel = points.find((p) => p.isToday)?.day
+  const now = useNow()
+  const today = todayISO()
+  const [sessionDialog, setSessionDialog] = useState<{ open: boolean; initial?: SessionDraft }>({ open: false })
+  const [logOpen, setLogOpen] = useState(false)
 
-  const empty = points.every((p) => !p.minutes)
+  const todaySessions = data.sessions.filter((s) => s.date === today)
+  const dueToday = data.tasks.filter((t) => !t.done && t.dueDate && t.dueDate <= today)
+  const days = daysUntil(data.profile.targetDate)
+  const weekStart = toISODate(startOfWeek(now, WEEK_OPTS))
+  const weekMinutes = data.logs.filter((l) => l.date >= weekStart && l.date <= today).reduce((n, l) => n + l.minutes, 0)
+  const goal = data.profile.weeklyGoalHours
+  const firstName = data.profile.name.trim().split(/\s+/)[0] || 'there'
 
   return (
-    <div className="relative h-[260px] min-h-[220px] w-full flex-1" role="img" aria-label="Hours studied per day this week">
-      {empty && (
-        <div className="absolute inset-0 z-10 grid place-items-center">
-          <p className="rounded-full bg-white px-4 py-2 text-[13px] text-txt-secondary shadow-card">
-            No hours logged this week — <Link to="/journal" className="font-medium text-royal hover:underline">log a session</Link>
+    <div className="flex min-w-0 flex-col gap-6">
+      <header className="flex flex-wrap items-center justify-between gap-4">
+        <div className="min-w-0">
+          <h1 className="text-[28px] font-medium leading-[1.15] tracking-[-1px] sm:text-[32px]">
+            {greeting(now)}, {firstName}
+          </h1>
+          <p className="mt-1 text-[13px] text-txt-secondary">
+            {format(now, 'EEEE, MMM d')} · {pluralize(todaySessions.length, 'session')} and {pluralize(dueToday.length, 'task')} today ·{' '}
+            {pluralize(days, 'day')} until applications open
           </p>
         </div>
-      )}
-      <ResponsiveContainer width="100%" height="100%">
-        <AreaChart data={points} margin={{ top: 12, right: 16, bottom: 0, left: -18 }}>
-          <defs>
-            <linearGradient id="qp-area" x1="0" y1="0" x2="0" y2="1">
-              <stop offset="0%" stopColor="#1F3FD1" stopOpacity={0.35} />
-              <stop offset="100%" stopColor="#1F3FD1" stopOpacity={0.02} />
-            </linearGradient>
-            <linearGradient id="qp-band" x1="0" y1="0" x2="0" y2="1">
-              <stop offset="0%" stopColor="#1F3FD1" stopOpacity={0.28} />
-              <stop offset="100%" stopColor="#1F3FD1" stopOpacity={0.04} />
-            </linearGradient>
-          </defs>
-          <CartesianGrid vertical={false} stroke="#E3E5EE" />
-          <XAxis
-            dataKey="day"
-            axisLine={false}
-            tickLine={false}
-            interval={0}
-            padding={{ left: 8, right: 8 }}
-            tick={({ x, y, payload }) => (
-              <text
-                x={x}
-                y={Number(y) + 12}
-                textAnchor="middle"
-                fontSize={12}
-                fontWeight={payload.value === todayLabel ? 500 : 400}
-                fill={payload.value === todayLabel ? '#121216' : '#A2A5B5'}
-              >
-                {payload.value}
-              </text>
-            )}
-          />
-          <YAxis
-            axisLine={false}
-            tickLine={false}
-            domain={[0, max]}
-            allowDecimals={false}
-            tickCount={max + 1}
-            tick={{ fontSize: 12, fill: '#A2A5B5' }}
-            tickFormatter={(v) => `${v}h`}
-          />
-          <Tooltip content={<ChartTooltip />} cursor={<BandCursor />} />
-          <Area
-            type="monotone"
-            dataKey="hours"
-            stroke="#1F3FD1"
-            strokeWidth={2.5}
-            fill="url(#qp-area)"
-            activeDot={{ r: 6, fill: '#fff', stroke: '#1F3FD1', strokeWidth: 2 }}
-            dot={false}
-          />
-        </AreaChart>
-      </ResponsiveContainer>
-    </div>
-  )
-}
-
-function StatisticsCard() {
-  const { data } = useData()
-  const today = todaysTasks(data.tasks)
-  const overdue = today.filter((t) => isOverdue(t)).length
-  const completed = data.tasks.filter((t) => t.done).length
-  const completedWeek = completedSince(data.tasks, subDays(new Date(), 7))
-  const hours = totalHours(data.logs)
-  const weekHours = hoursSince(data.logs, thisWeekStartISO())
-
-  return (
-    <Card className="flex min-w-0 flex-col gap-4">
-      <CardHeader title="Statistics" meta={`This week · ${weekRangeLabel(new Date())}`} />
-      <div className="grid grid-cols-1 gap-3 sm:grid-cols-3">
-        <StatCard
-          dark
-          label="Today's tasks"
-          value={today.length}
-          caption={overdue ? `${overdue} overdue` : 'on track'}
-          to="/tasks?filter=today"
-        />
-        <StatCard label="Completed tasks" value={completed} caption={`+${completedWeek} wk`} to="/tasks?filter=completed" />
-        <StatCard label="Total hours" value={fmtHours(+hours.toFixed(1))} caption={`+${fmtHours(+weekHours.toFixed(1))} h`} to="/journal" />
-      </div>
-      <HoursChart />
-    </Card>
-  )
-}
-
-function SubjectsCard() {
-  const { subjects } = useSubjects()
-  const [q, setQ] = useState('')
-  const shown = subjects.filter((s) => s.name.toLowerCase().includes(q.trim().toLowerCase()))
-  return (
-    <Card className="flex min-w-0 flex-1 flex-col gap-4">
-      <CardHeader title="Subjects">
-        <Link to="/settings#subjects" className="text-[13px] text-txt-secondary hover:text-ink">
-          Manage
+        <Link
+          to="/journal"
+          className="flex items-center gap-3 rounded-full border border-border bg-white px-4 py-2 text-[13px] transition-colors hover:bg-subtle"
+          aria-label={goal ? `Weekly goal: ${fmtH(+(weekMinutes / 60).toFixed(1))} of ${goal} hours` : 'Hours this week'}
+        >
+          <span className="text-txt-secondary">{goal ? 'Weekly goal' : 'This week'}</span>
+          {goal ? (
+            <span className="h-1.5 w-28 overflow-hidden rounded-full bg-royal-50 sm:w-32">
+              <span className="block h-full rounded-full bg-royal" style={{ width: `${Math.min(100, (weekMinutes / 60 / goal) * 100)}%` }} />
+            </span>
+          ) : null}
+          <span className="tabular font-medium">
+            {fmtH(+(weekMinutes / 60).toFixed(1))}
+            {goal ? ` / ${goal}` : ''} h
+          </span>
         </Link>
-      </CardHeader>
-      <label className="flex h-12 items-center gap-2.5 rounded-2xl border border-border bg-subtle px-4 focus-within:border-royal focus-within:bg-white">
-        <Search className="size-[18px] text-txt-secondary" />
-        <span className="sr-only">Find a subject</span>
-        <input
-          value={q}
-          onChange={(e) => setQ(e.target.value)}
-          placeholder="Find a subject to study…"
-          className="min-w-0 flex-1 bg-transparent text-[15px] placeholder:text-txt-tertiary focus:outline-none"
-        />
-      </label>
-      <div className="flex flex-wrap gap-2">
-        {shown.map((s) => (
-          <Link key={s.id} to={`/journal?subject=${s.id}`}>
-            <SubjectChip subject={s} className="hover:bg-subtle" />
-          </Link>
-        ))}
-        {shown.length === 0 && <p className="text-[13px] text-txt-secondary">No subject matches “{q}”.</p>}
-      </div>
-    </Card>
-  )
-}
+      </header>
 
-function MilestoneCard() {
-  const { data } = useData()
-  const target = data.profile.targetDate
-  const days = daysUntil(target)
-  return (
-    <div className="relative flex min-h-[240px] w-full flex-col justify-between gap-3 overflow-hidden rounded-4xl bg-ink p-6 text-white sm:w-[260px] sm:shrink-0">
-      <img src={decor} alt="" aria-hidden width={260} height={200} className="pointer-events-none absolute bottom-[-40px] left-0 w-full" />
-      <div className="relative flex flex-col items-start gap-1.5">
-        <Badge>Next milestone</Badge>
-        <p className="text-2xl font-medium leading-[1.15] tracking-[-0.5px]">
-          Applications
-          <br />
-          open
-        </p>
+      <Shortcuts onLog={() => setLogOpen(true)} onPlan={() => setSessionDialog({ open: true, initial: { date: today } })} />
+
+      <div className="grid grid-cols-1 gap-6 lg:grid-cols-2 xl:grid-cols-3">
+        <ScheduleCard
+          sessions={todaySessions}
+          now={now}
+          onAdd={() => setSessionDialog({ open: true, initial: { date: today } })}
+          onEdit={(s) => setSessionDialog({ open: true, initial: s })}
+        />
+        <DueTodayCard />
+        <WeekCard now={now} />
       </div>
-      <p className="relative flex items-baseline gap-1.5">
-        <span className="tabular text-[44px] font-medium leading-[1.15] tracking-[-1.5px]">{days}</span>
-        <span className="text-[13px] text-ink-muted">
-          {days === 1 ? 'day' : 'days'} · {format(fromISODate(target), 'MMM d, yyyy')}
-        </span>
-      </p>
-      <Button asChild variant="secondary" className="relative w-full">
-        <Link to="/roadmap">Open roadmap</Link>
-      </Button>
+
+      <SessionDialog open={sessionDialog.open} initial={sessionDialog.initial} onOpenChange={(open) => setSessionDialog((d) => ({ ...d, open }))} />
+      <LogDialog open={logOpen} onOpenChange={setLogOpen} />
     </div>
   )
 }
 
-function ProfileCard() {
-  const { data } = useData()
-  const { profile } = data
-  const [weekOffset, setWeekOffset] = useState(0)
-  const [selected, setSelected] = useState(() => new Date())
-  const [dialog, setDialog] = useState<{ open: boolean; initial?: SessionDraft }>({ open: false })
-  const days = weekDays(addWeeks(new Date(), weekOffset))
-  const selIso = toISODate(selected)
-  const daySessions = data.sessions.filter((s) => s.date === selIso)
-  const totalMin = daySessions.reduce((sum, s) => {
-    const [sh, sm] = s.start.split(':').map(Number)
-    const [eh, em] = s.end.split(':').map(Number)
-    return sum + (eh * 60 + em - (sh * 60 + sm))
-  }, 0)
-  const days_ = streak(data.logs)
+/* ---------- shortcuts ---------- */
 
-  const shiftWeek = (delta: number) => {
-    const next = weekOffset + delta
-    setWeekOffset(next)
-    setSelected(next === 0 ? new Date() : weekDays(addWeeks(new Date(), next))[0])
+function Tile({
+  tone,
+  icon,
+  title,
+  children,
+  to,
+  onClick,
+  label,
+}: {
+  tone: 'dark' | 'royal' | 'light'
+  icon: ReactNode
+  title: string
+  children?: ReactNode
+  to?: string
+  onClick?: () => void
+  label: string
+}) {
+  const cls = cn(
+    'group relative flex min-h-[132px] min-w-0 flex-col gap-3 rounded-3xl p-4 text-left transition-shadow focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-royal/40 focus-visible:ring-offset-2 sm:min-h-[150px] sm:gap-4 sm:rounded-4xl sm:p-6',
+    tone === 'dark' && 'bg-ink text-white hover:shadow-[0_16px_40px_-16px_rgba(18,18,22,0.6)]',
+    tone === 'royal' && 'bg-royal text-white hover:shadow-[0_16px_40px_-16px_rgba(31,63,209,0.6)]',
+    tone === 'light' && 'bg-white text-ink hover:shadow-card',
+  )
+  const body = (
+    <>
+      <div className="flex items-start justify-between">
+        <span
+          className={cn(
+            'grid size-10 place-items-center rounded-full [&_svg]:size-5',
+            tone === 'dark' && 'bg-ink-soft text-white',
+            tone === 'royal' && 'bg-white/15 text-white',
+            tone === 'light' && 'bg-royal-50 text-royal',
+          )}
+        >
+          {icon}
+        </span>
+        <ArrowRight className="size-[22px] transition-transform group-hover:translate-x-0.5" />
+      </div>
+      <div className="min-w-0">
+        <p className="text-[15px] font-medium tracking-[-0.2px] sm:text-lg">{title}</p>
+        {children}
+      </div>
+    </>
+  )
+  return to ? (
+    <Link to={to} className={cls} aria-label={label}>
+      {body}
+    </Link>
+  ) : (
+    <button type="button" onClick={onClick} className={cls} aria-label={label}>
+      {body}
+    </button>
+  )
+}
+
+function Shortcuts({ onLog, onPlan }: { onLog: () => void; onPlan: () => void }) {
+  const { data } = useData()
+  const [hasPdf, setHasPdf] = useState<boolean | null>(null)
+  useEffect(() => {
+    getFile(BOOK_PDF_KEY(GREEN_BOOK.id))
+      .then((b) => setHasPdf(!!b))
+      .catch(() => setHasPdf(false))
+  }, [])
+
+  const drills = [...data.drills].sort((a, b) => b.date.localeCompare(a.date))
+  const best = drills.reduce((m, d) => Math.max(m, d.score), 0)
+  const last = drills[0]?.score
+
+  const progress = data.books[GREEN_BOOK.id]
+  const stats = bookStats(GREEN_BOOK, progress)
+  const pct = stats.total ? Math.round((stats.solved / stats.total) * 100) : 0
+  const current = flatProblems(GREEN_BOOK).find((p) => p.id === progress?.currentProblemId)
+  const muted = 'mt-1 truncate text-xs tracking-[0.1px]'
+
+  return (
+    <div className="grid grid-cols-2 gap-3 sm:gap-4 xl:grid-cols-4 xl:gap-6">
+      <Tile tone="dark" icon={<Zap />} title="Start drill" to="/training?autostart=1" label="Start a mental math drill now">
+        <p className={cn(muted, 'text-ink-muted')}>
+          120 s{best ? ` · best ${best}` : ''}
+          {last !== undefined ? ` · last ${last}` : ' · first run'}
+        </p>
+      </Tile>
+      <Tile tone="royal" icon={<BookOpen />} title={hasPdf === false ? 'Load your Green Book' : 'Continue reading'} to="/library" label="Continue reading in the library">
+        <p className={cn(muted, 'text-white/80')}>
+          {hasPdf === false
+            ? 'Open the library to load your PDF'
+            : current
+              ? `Green Book · ${current.section.id} ${current.title} · p. ${current.page}`
+              : 'Green Book · start at chapter 1'}
+        </p>
+        <div className="mt-3 flex items-center gap-3">
+          <span className="h-1.5 flex-1 overflow-hidden rounded-full bg-white/25">
+            <span className="block h-full rounded-full bg-white" style={{ width: `${pct}%` }} />
+          </span>
+          <span className="tabular text-xs">{pct}%</span>
+        </div>
+      </Tile>
+      <Tile tone="light" icon={<Clock />} title="Log study time" onClick={onLog} label="Log study time in the journal">
+        <p className={cn(muted, 'text-txt-secondary')}>Add a session to the journal</p>
+      </Tile>
+      <Tile tone="light" icon={<CalendarDays />} title="Plan a session" onClick={onPlan} label="Plan a session in the calendar">
+        <p className={cn(muted, 'text-txt-secondary')}>Add to the calendar</p>
+      </Tile>
+    </div>
+  )
+}
+
+/* ---------- today's schedule ---------- */
+
+function CardTitle({ title, link }: { title: string; link?: { to: string; label: string } }) {
+  return (
+    <div className="flex items-center justify-between gap-3">
+      <h2 className="text-lg font-medium tracking-[-0.2px]">{title}</h2>
+      {link && (
+        <Link to={link.to} className="text-[13px] text-txt-secondary hover:text-ink">
+          {link.label}
+        </Link>
+      )}
+    </div>
+  )
+}
+
+function relative(mins: number) {
+  if (mins < 60) return `in ${mins} min`
+  const h = Math.round(mins / 60)
+  return `in ${h} h`
+}
+
+function ScheduleCard({
+  sessions,
+  now,
+  onAdd,
+  onEdit,
+}: {
+  sessions: Session[]
+  now: Date
+  onAdd: () => void
+  onEdit: (s: Session) => void
+}) {
+  const { data, upsert } = useData()
+  const { get } = useSubjects()
+  const toast = useToast()
+  const [active, setActive] = useState<Active | null>(readActive)
+  const nowMin = now.getHours() * 60 + now.getMinutes()
+  const sorted = useMemo(() => [...sessions].sort((a, b) => a.start.localeCompare(b.start)), [sessions])
+  const activeSession = sorted.find((s) => s.id === active?.id)
+  const focusId =
+    activeSession?.id ??
+    sorted.find((s) => !isLogged(s, data.logs) && minutesOf(s.start) <= nowMin && nowMin < minutesOf(s.end))?.id ??
+    sorted.find((s) => !isLogged(s, data.logs) && minutesOf(s.start) > nowMin)?.id
+
+  const log = (s: Session, minutes: number) => {
+    upsert('logs', { id: uid('l-'), date: s.date, minutes: Math.max(1, minutes), subjectId: s.subjectId, note: s.title, sessionId: s.id })
+    toast({ title: 'Session logged', description: `${s.title} · ${formatMinutes(Math.max(1, minutes))}` })
+  }
+  const start = (s: Session) => {
+    const a = { id: s.id, startedAt: Date.now() }
+    writeActive(a)
+    setActive(a)
+    toast({ title: 'Session started', description: `${s.title} — press Done when you finish`, tone: 'info' })
+  }
+  const finish = (s: Session) => {
+    const elapsed = active ? Math.round((Date.now() - active.startedAt) / 60000) : 0
+    writeActive(null)
+    setActive(null)
+    // A few seconds of tracking means it was started late or by mistake: log the planned length.
+    log(s, elapsed >= 5 ? elapsed : minutesOf(s.end) - minutesOf(s.start))
   }
 
   return (
-    <Card className="flex min-w-0 flex-col gap-5">
-      <div className="flex items-center justify-between">
-        <h2 className="text-[32px] font-medium leading-[1.15] tracking-[-1px]">Profile</h2>
-        <Button asChild variant="ghost" size="icon" aria-label="Edit profile">
-          <Link to="/settings">
-            <PenSquare />
-          </Link>
-        </Button>
-      </div>
-
-      <div className="flex items-center gap-5">
-        <div className="grid size-[72px] shrink-0 place-items-center rounded-full border-2 border-royal bg-royal-50 text-2xl font-medium tracking-[-0.5px] text-royal sm:size-[88px]">
-          {initials(profile.name)}
-        </div>
-        <div className="flex min-w-0 flex-col gap-1.5">
-          <div className="flex flex-wrap items-center gap-2.5">
-            <p className="truncate text-lg font-medium tracking-[-0.2px]">{profile.name}</p>
-            <Badge>{TRACK_LABEL[profile.track]} track</Badge>
-          </div>
-          {profile.goal && <InfoRow label="Target" value={profile.goal} />}
-          {profile.school && <InfoRow label="School" value={profile.school} />}
-          <InfoRow label="Streak" value={days_ ? `${pluralize(days_, 'day')} in a row` : 'Log a session to start one'} />
-        </div>
-      </div>
-
-      <div className="flex items-center justify-between gap-1 rounded-3xl bg-ink p-3 sm:p-4">
-        <button
-          type="button"
-          onClick={() => shiftWeek(-1)}
-          aria-label="Previous week"
-          className="grid size-9 shrink-0 place-items-center rounded-full text-white hover:bg-ink-soft"
-        >
-          <ChevronLeft className="size-[18px]" />
-        </button>
-        {days.map((d) => {
-          const active = isSameDay(d, selected)
-          const muted = !active && isWeekend(d)
-          const hasSessions = data.sessions.some((s) => s.date === toISODate(d))
-          return (
-            <button
-              key={d.toISOString()}
-              type="button"
-              onClick={() => setSelected(d)}
-              aria-pressed={active}
-              aria-label={format(d, 'EEEE, MMM d')}
-              className="group flex min-w-0 flex-col items-center gap-2"
-            >
-              <span
-                className={cn(
-                  'relative grid size-9 place-items-center rounded-full text-[15px] font-medium transition-colors sm:size-11',
-                  active ? 'bg-white text-ink' : 'bg-ink-soft group-hover:bg-[#33333d]',
-                  muted ? 'text-ink-muted' : !active && 'text-white',
-                )}
+    <Card className="flex min-w-0 flex-col gap-4">
+      <CardTitle title="Today's schedule" link={{ to: '/calendar', label: 'Open calendar' }} />
+      {sorted.length === 0 ? (
+        <EmptyState
+          className="flex-1"
+          icon={CalendarPlus}
+          title="Nothing planned today"
+          description="Add a session to see it here. Tip: block your Zetamac drill first thing."
+        />
+      ) : (
+        <ul className="flex flex-col gap-3">
+          {sorted.map((s) => {
+            const subject = get(s.subjectId)
+            const logged = isLogged(s, data.logs)
+            const focus = s.id === focusId && !logged
+            const running = s.id === activeSession?.id
+            const past = minutesOf(s.end) <= nowMin
+            const startsIn = minutesOf(s.start) - nowMin
+            return (
+              <li
+                key={s.id}
+                className={cn('flex items-center gap-3 rounded-2xl border px-4 py-3', focus ? 'border-royal-200 bg-royal-50' : 'border-border bg-white')}
               >
-                {format(d, 'd')}
-                {hasSessions && !active && <span className="absolute bottom-1 size-1 rounded-full bg-royal-200" />}
-              </span>
-              <span className={cn('text-xs tracking-[0.1px]', active ? 'text-white' : 'text-ink-muted')}>{format(d, 'EEE')}</span>
-            </button>
-          )
-        })}
-        <button
-          type="button"
-          onClick={() => shiftWeek(1)}
-          aria-label="Next week"
-          className="grid size-9 shrink-0 place-items-center rounded-full text-white hover:bg-ink-soft"
-        >
-          <ChevronRight className="size-[18px]" />
-        </button>
-      </div>
-
-      <div className="flex min-h-0 flex-1 flex-col gap-3">
-        <div className="flex flex-wrap items-center justify-between gap-2">
-          <p className="text-[15px] font-medium">
-            {format(selected, 'EEEE, MMM d')} · {pluralize(daySessions.length, 'session')}
-            {totalMin > 0 && <span className="font-normal text-txt-secondary"> · {formatMinutes(totalMin)}</span>}
-          </p>
-          <Button size="sm" onClick={() => setDialog({ open: true, initial: { date: selIso } })}>
-            <Plus /> Add session
-          </Button>
-        </div>
-        {daySessions.length === 0 ? (
-          <EmptyState
-            icon={CalendarPlus}
-            title={isToday(selected) ? 'Nothing planned today' : 'Nothing planned'}
-            description="Add a session to see it on the timeline. Tip: block your Zetamac drill first thing."
-            action={
-              <Button variant="secondary" size="sm" onClick={() => setDialog({ open: true, initial: { date: selIso } })}>
-                <Plus /> Add session
-              </Button>
-            }
-          />
-        ) : (
-          <DayTimeline
-            sessions={daySessions}
-            isToday={isToday(selected)}
-            onSelect={(s) => setDialog({ open: true, initial: s })}
-          />
-        )}
-      </div>
-      <SessionDialog open={dialog.open} initial={dialog.initial} onOpenChange={(open) => setDialog((d) => ({ ...d, open }))} />
+                <button type="button" onClick={() => onEdit(s)} className="flex min-w-0 flex-1 items-center gap-3 text-left">
+                  <span className="tabular w-11 shrink-0 text-[13px] leading-tight">
+                    <span className={cn('block font-medium', logged && 'text-txt-secondary')}>{s.start}</span>
+                    <span className="block text-txt-tertiary">{s.end}</span>
+                  </span>
+                  <span className="h-9 w-[3px] shrink-0 rounded-full" style={{ background: subject.color }} aria-hidden />
+                  <span className="min-w-0">
+                    <span className={cn('block truncate text-[15px] font-medium', logged && 'text-txt-tertiary line-through')}>{s.title}</span>
+                    <span className="block truncate text-xs text-txt-secondary">{subject.name}</span>
+                  </span>
+                </button>
+                {logged ? (
+                  <Badge tone="success">Logged</Badge>
+                ) : running ? (
+                  <Button size="sm" variant="dark" onClick={() => finish(s)}>
+                    <Square className="fill-current" /> Done
+                  </Button>
+                ) : focus ? (
+                  <Button size="sm" onClick={() => start(s)}>
+                    <Play /> Start
+                  </Button>
+                ) : past ? (
+                  <Button size="sm" variant="ghost" onClick={() => log(s, minutesOf(s.end) - minutesOf(s.start))} className="text-txt-secondary">
+                    <Check /> Log
+                  </Button>
+                ) : (
+                  <span className="shrink-0 text-xs text-txt-secondary">{relative(startsIn)}</span>
+                )}
+              </li>
+            )
+          })}
+        </ul>
+      )}
+      <button type="button" onClick={onAdd} className="mt-auto flex items-center gap-2 self-start text-[13px] text-txt-secondary hover:text-ink">
+        <Plus className="size-4" /> Add a session
+      </button>
     </Card>
   )
 }
 
-function InfoRow({ label, value }: { label: string; value: string }) {
+/* ---------- due today ---------- */
+
+function DueTodayCard() {
+  const { data, upsert } = useData()
+  const { get } = useSubjects()
+  const toast = useToast()
+  const [title, setTitle] = useState('')
+  const today = todayISO()
+
+  const list = useMemo(() => {
+    const open = data.tasks.filter((t) => !t.done && t.dueDate && t.dueDate <= today)
+    const doneToday = data.tasks.filter((t) => t.done && t.completedAt && toISODate(new Date(t.completedAt)) === today && (!t.dueDate || t.dueDate <= today))
+    const rank = { high: 0, medium: 1, low: 2 }
+    return [
+      ...open.sort((a, b) => (a.dueDate ?? '').localeCompare(b.dueDate ?? '') || rank[a.priority] - rank[b.priority]),
+      ...doneToday.sort((a, b) => (a.completedAt ?? '').localeCompare(b.completedAt ?? '')),
+    ]
+  }, [data.tasks, today])
+
+  const add = (e: FormEvent) => {
+    e.preventDefault()
+    if (!title.trim()) return
+    upsert('tasks', { id: uid('t-'), title: title.trim(), dueDate: today, priority: 'medium', done: false, createdAt: new Date().toISOString() })
+    setTitle('')
+  }
+  const toggle = (t: Task, done: boolean) => {
+    upsert('tasks', { ...t, done, completedAt: done ? new Date().toISOString() : undefined })
+    if (done) toast({ title: 'Task completed', description: t.title, action: { label: 'Undo', onClick: () => upsert('tasks', t) } })
+  }
+
   return (
-    <p className="flex min-w-0 gap-1.5 text-[13px] leading-[1.4]">
-      <span className="shrink-0 font-medium">{label}:</span>
-      <span className="truncate text-txt-secondary">{value}</span>
-    </p>
+    <Card className="flex min-w-0 flex-col gap-4">
+      <CardTitle title="Due today" link={{ to: '/tasks?filter=today', label: 'All tasks' }} />
+      <form onSubmit={add} className="flex items-center gap-2 rounded-2xl border border-border bg-subtle px-4 focus-within:border-royal focus-within:bg-white">
+        <Plus className="size-4 text-txt-tertiary" />
+        <input
+          aria-label="Add a task due today"
+          value={title}
+          onChange={(e) => setTitle(e.target.value)}
+          placeholder="Add a task and press Enter"
+          className="h-12 min-w-0 flex-1 bg-transparent text-[15px] placeholder:text-txt-tertiary focus:outline-none"
+        />
+      </form>
+      {list.length === 0 ? (
+        <EmptyState className="flex-1" icon={CheckSquare} title="All clear" description="Nothing due today. Add a task above or plan the week in Tasks." />
+      ) : (
+        <ul className="flex flex-col">
+          {list.map((t) => {
+            const subject = t.subjectId ? get(t.subjectId) : undefined
+            return (
+              <li key={t.id} className="flex items-center gap-3 border-b border-border py-3 last:border-b-0">
+                <Checkbox checked={t.done} onCheckedChange={(v) => toggle(t, v === true)} aria-label={`Mark “${t.title}” as ${t.done ? 'not done' : 'done'}`} />
+                {subject && <SubjectDot color={subject.color} />}
+                <span className={cn('min-w-0 flex-1 truncate text-[15px]', t.done && 'text-txt-tertiary line-through')}>{t.title}</span>
+                {!t.done && isOverdue(t, today) && <Badge tone="danger">Overdue</Badge>}
+                {!t.done && !isOverdue(t, today) && t.priority === 'high' && <Badge tone="warning">High</Badge>}
+              </li>
+            )
+          })}
+        </ul>
+      )}
+    </Card>
   )
 }
 
-export default function Dashboard() {
+/* ---------- this week ---------- */
+
+function WeekCard({ now }: { now: Date }) {
+  const { data } = useData()
+  const today = todayISO()
+  const ws = startOfWeek(now, WEEK_OPTS)
+  const we = endOfWeek(now, WEEK_OPTS)
+  const wsIso = toISODate(ws)
+  const weIso = toISODate(we)
+  const lastWs = toISODate(subWeeks(ws, 1))
+  const lastSameDay = toISODate(subWeeks(now, 1))
+
+  const sumH = (from: string, to: string) => data.logs.filter((l) => l.date >= from && l.date <= to).reduce((n, l) => n + l.minutes, 0) / 60
+  const hours = sumH(wsIso, today)
+  const lastHours = sumH(lastWs, lastSameDay) // same days last week
+  const delta = hours - lastHours
+
+  const weekSessions = data.sessions.filter((s) => s.date >= wsIso && s.date <= weIso)
+  const sessionsDone = weekSessions.filter((s) => isLogged(s, data.logs)).length
+  const tasksDone = data.tasks.filter((t) => {
+    if (!t.done || !t.completedAt) return false
+    const iso = toISODate(new Date(t.completedAt))
+    return iso >= wsIso && iso <= weIso
+  }).length
+  const weekDrills = data.drills.filter((d) => {
+    const iso = toISODate(new Date(d.date))
+    return iso >= wsIso && iso <= weIso
+  })
+  const avg = weekDrills.length ? weekDrills.reduce((n, d) => n + d.score, 0) / weekDrills.length : null
+  const best = data.drills.reduce((m, d) => Math.max(m, d.score), 0)
+  const gb = bookStats(GREEN_BOOK, data.books[GREEN_BOOK.id])
+  const s = streak(data.logs)
+  const daysLeft = differenceInCalendarDays(we, now)
+
+  const rows: { label: string; value: string; caption?: string; to: string }[] = [
+    {
+      label: 'Study time',
+      value: `${fmtH(+hours.toFixed(1))} h`,
+      caption: `${delta >= 0 ? '+' : '−'}${fmtH(+Math.abs(delta).toFixed(1))} vs last week`,
+      to: '/journal',
+    },
+    { label: 'Sessions done', value: `${sessionsDone} / ${weekSessions.length}`, caption: daysLeft ? `${pluralize(daysLeft, 'day')} left` : 'last day', to: '/calendar?view=week' },
+    { label: 'Tasks completed', value: String(tasksDone), to: '/tasks?filter=completed' },
+    { label: 'Drill average', value: avg === null ? '—' : avg.toFixed(1), caption: best ? `best ${best}` : 'no runs yet', to: '/training' },
+    { label: 'Green Book', value: `${gb.solved} / ${gb.total}`, caption: 'problems solved', to: '/library' },
+    { label: 'Streak', value: pluralize(s, 'day'), to: '/journal' },
+  ]
+
   return (
-    <div className="grid min-w-0 grid-cols-1 gap-6 xl:grid-cols-[minmax(0,640fr)_minmax(0,632fr)]">
-      <div className="flex min-w-0 flex-col gap-6">
-        <StatisticsCard />
-        <ContinueReadingCard />
-        <div className="flex flex-col gap-6 sm:flex-row">
-          <SubjectsCard />
-          <MilestoneCard />
-        </div>
-      </div>
-      <ProfileCard />
-    </div>
+    <Card className="flex min-w-0 flex-col gap-2 lg:col-span-2 xl:col-span-1">
+      <CardTitle title="This week" />
+      <dl className="grid grid-cols-1 sm:grid-cols-2 sm:gap-x-8 xl:grid-cols-1">
+        {rows.map((r) => (
+          <Link key={r.label} to={r.to} className="flex items-center justify-between gap-3 border-b border-border py-3.5 hover:bg-subtle/60">
+            <dt className="text-[13px] text-txt-secondary">{r.label}</dt>
+            <dd className="text-right">
+              <span className="tabular block text-[15px] font-medium">{r.value}</span>
+              {r.caption && <span className="block text-xs text-txt-tertiary">{r.caption}</span>}
+            </dd>
+          </Link>
+        ))}
+      </dl>
+    </Card>
   )
 }
