@@ -8,7 +8,12 @@ import { cn } from '@/lib/utils'
 
 pdfjs.GlobalWorkerOptions.workerSrc = workerSrc
 
-const ZOOMS = [0.5, 0.75, 1, 1.25, 1.5, 2]
+const ZOOMS = [0.5, 0.75, 1, 1.25, 1.5, 2, 3, 4]
+const MIN_ZOOM = ZOOMS[0]
+const MAX_ZOOM = ZOOMS[ZOOMS.length - 1]
+const clampZoom = (z: number) => Math.min(MAX_ZOOM, Math.max(MIN_ZOOM, z))
+/** Re-render pages only once a pinch pauses; meanwhile the old bitmap is stretched. */
+const RENDER_DELAY_MS = 150
 const GAP = 12
 
 export interface PdfViewerProps {
@@ -121,11 +126,83 @@ export function PdfViewer({ blob, initialPage, jump, onPageChange, onLoaded, onE
     requestAnimationFrame(() => scrollToPage(Math.min(Math.max(1, initialPage), doc.numPages)))
   }, [doc, scale, initialPage, scrollToPage])
 
+  // Pinch-zoom keeps the point under the fingers in place; other size changes keep the current page.
+  const pinchAnchor = useRef<{ x: number; y: number; page: number; relX: number; relY: number } | null>(null)
+  const prevScale = useRef(scale)
+  const zoomRef = useRef(zoom)
+  zoomRef.current = zoom
+
   // Keep the same page in view whenever the page size changes (zoom, fit mode, focus, full screen, resize).
   // Layout effect: runs before the browser paints and before visibility tracking sees the new layout.
   useLayoutEffect(() => {
-    if (restored.current && scale) scrollToPage(pageRef.current)
-  }, [scale, scrollToPage])
+    const root = scrollRef.current
+    const old = prevScale.current
+    prevScale.current = scale
+    if (!restored.current || !scale || !root) return
+    const a = pinchAnchor.current
+    pinchAnchor.current = null
+    const el = a && old ? root.querySelector<HTMLElement>(`[data-page="${a.page}"]`) : null
+    if (a && el) {
+      // Put the same spot of the same page back under the fingers (pages are centred, so work per page).
+      root.scrollLeft = el.offsetLeft + a.relX * el.offsetWidth - a.x
+      root.scrollTop = el.offsetTop + a.relY * el.offsetHeight - a.y
+      return
+    }
+    scrollToPage(pageRef.current)
+  }, [scale, scrollToPage, scrollRef])
+
+  // Touchpad pinch: Chrome / Edge / Firefox send wheel events with ctrlKey; Safari sends gesture events.
+  useEffect(() => {
+    const root = scrollRef.current
+    if (!root || !doc) return
+    const zoomAt = (factor: number, clientX: number, clientY: number) => {
+      // Already at the min/max zoom: nothing will re-lay out, so don't leave an anchor behind.
+      if (clampZoom(zoomRef.current * factor) === zoomRef.current) return
+      const rect = root.getBoundingClientRect()
+      // Remember which page and which spot of it is under the pointer (first event of a burst wins).
+      if (!pinchAnchor.current) {
+        const pageEl = document.elementFromPoint(clientX, clientY)?.closest<HTMLElement>('[data-page]')
+        const target = pageEl && root.contains(pageEl) ? pageEl : null
+        if (target) {
+          const r = target.getBoundingClientRect()
+          pinchAnchor.current = {
+            x: clientX - rect.left,
+            y: clientY - rect.top,
+            page: Number(target.dataset.page),
+            relX: (clientX - r.left) / r.width,
+            relY: (clientY - r.top) / r.height,
+          }
+        }
+      }
+      setZoom((z) => clampZoom(z * factor))
+    }
+    const onWheel = (e: WheelEvent) => {
+      if (!e.ctrlKey) return // plain scroll stays a scroll
+      e.preventDefault() // stop the browser from zooming the whole app
+      const delta = e.deltaMode === 1 ? e.deltaY * 16 : e.deltaY
+      zoomAt(Math.exp(-delta * 0.01), e.clientX, e.clientY)
+    }
+    let gestureStart = 1
+    type GestureEvt = Event & { scale: number; clientX: number; clientY: number }
+    const onGestureStart = (e: Event) => {
+      e.preventDefault()
+      gestureStart = 1
+    }
+    const onGestureChange = (e: Event) => {
+      const g = e as GestureEvt
+      e.preventDefault()
+      zoomAt(g.scale / gestureStart, g.clientX, g.clientY)
+      gestureStart = g.scale
+    }
+    root.addEventListener('wheel', onWheel, { passive: false })
+    root.addEventListener('gesturestart', onGestureStart)
+    root.addEventListener('gesturechange', onGestureChange)
+    return () => {
+      root.removeEventListener('wheel', onWheel)
+      root.removeEventListener('gesturestart', onGestureStart)
+      root.removeEventListener('gesturechange', onGestureChange)
+    }
+  }, [doc, scrollRef])
 
   // External jumps (TOC, chips)
   useEffect(() => {
@@ -162,7 +239,9 @@ export function PdfViewer({ blob, initialPage, jump, onPageChange, onLoaded, onE
     const target = Math.min(Math.max(1, n), doc.numPages)
     scrollToPage(target, Math.abs(target - page) <= 3)
   }
-  const zi = ZOOMS.indexOf(zoom)
+  // Buttons step through ZOOMS from wherever a pinch left the zoom.
+  const zoomOut = () => setZoom((z) => [...ZOOMS].reverse().find((x) => x < z - 0.001) ?? MIN_ZOOM)
+  const zoomIn = () => setZoom((z) => ZOOMS.find((x) => x > z + 0.001) ?? MAX_ZOOM)
 
   return (
     <div className="flex min-h-0 min-w-0 flex-1 flex-col">
@@ -195,7 +274,7 @@ export function PdfViewer({ blob, initialPage, jump, onPageChange, onLoaded, onE
         </form>
         <div className="ml-auto flex items-center gap-1">
           {toolbarExtra}
-          <Button variant="ghost" size="iconSm" aria-label="Zoom out" onClick={() => setZoom(ZOOMS[Math.max(0, zi - 1)])} disabled={zi <= 0}>
+          <Button variant="ghost" size="iconSm" aria-label="Zoom out" title="Zoom out (or pinch on the touchpad)" onClick={zoomOut} disabled={zoom <= MIN_ZOOM + 0.001}>
             <Minus />
           </Button>
           <button
@@ -210,7 +289,7 @@ export function PdfViewer({ blob, initialPage, jump, onPageChange, onLoaded, onE
           <button type="button" onClick={() => setZoom(1)} className="tabular w-12 rounded-full py-1 text-center text-[13px] hover:bg-subtle" aria-label="Reset zoom to 100%">
             {Math.round(zoom * 100)}%
           </button>
-          <Button variant="ghost" size="iconSm" aria-label="Zoom in" onClick={() => setZoom(ZOOMS[Math.min(ZOOMS.length - 1, zi + 1)])} disabled={zi >= ZOOMS.length - 1}>
+          <Button variant="ghost" size="iconSm" aria-label="Zoom in" title="Zoom in (or pinch on the touchpad)" onClick={zoomIn} disabled={zoom >= MAX_ZOOM - 0.001}>
             <Plus />
           </Button>
         </div>
@@ -272,28 +351,46 @@ const PdfPage = memo(function PdfPage({
     if (!near || !canvas.current) return
     let task: RenderTask | null = null
     let cancelled = false
-    setRendered(false)
-    ;(async () => {
-      try {
-        const page = await doc.getPage(n)
-        if (cancelled || !canvas.current) return
-        const dpr = Math.min(window.devicePixelRatio || 1, 2)
-        const vp = page.getViewport({ scale: scale * dpr })
-        const c = canvas.current
-        c.width = Math.floor(vp.width)
-        c.height = Math.floor(vp.height)
-        task = page.render({ canvas: c, viewport: vp })
-        await task.promise
-        if (!cancelled) setRendered(true)
-      } catch {
-        /* cancelled render or broken page: keep the placeholder */
-      }
-    })()
+    // First paint right away; re-renders (zoom) wait until the pinch pauses.
+    const hasBitmap = canvas.current.width > 0 && rendered
+    const timer = window.setTimeout(
+      async () => {
+        try {
+          const page = await doc.getPage(n)
+          if (cancelled || !canvas.current) return
+          const dpr = Math.min(window.devicePixelRatio || 1, 2)
+          const vp = page.getViewport({ scale: scale * dpr })
+          // Render offscreen, then swap: the previous bitmap stays visible while the new one is drawn.
+          const off = document.createElement('canvas')
+          off.width = Math.floor(vp.width)
+          off.height = Math.floor(vp.height)
+          task = page.render({ canvas: off, viewport: vp })
+          await task.promise
+          const c = canvas.current
+          if (cancelled || !c) return
+          c.width = off.width
+          c.height = off.height
+          c.getContext('2d')?.drawImage(off, 0, 0)
+          setRendered(true)
+        } catch {
+          /* cancelled render or broken page: keep the placeholder */
+        }
+      },
+      hasBitmap ? RENDER_DELAY_MS : 0,
+    )
     return () => {
       cancelled = true
+      window.clearTimeout(timer)
       task?.cancel()
     }
+    // `rendered` is read only to pick the delay, it must not trigger a re-render.
+    // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [near, doc, n, scale])
+
+  // A page scrolled far away drops its canvas: draw it fresh next time.
+  useEffect(() => {
+    if (!near) setRendered(false)
+  }, [near])
 
   return (
     <div
