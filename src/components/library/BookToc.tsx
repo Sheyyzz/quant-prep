@@ -49,7 +49,7 @@ export function BookToc({
         <div className="flex items-baseline justify-between">
           <h2 className="text-lg font-medium tracking-[-0.2px]">Contents</h2>
           <span className="tabular text-[13px] text-txt-secondary">
-            {stats.solved}/{stats.total} solved
+            {stats.solved}/{stats.total} sections
           </span>
         </div>
         <div className="flex items-center gap-3">
@@ -96,7 +96,7 @@ export function BookToc({
                           {s.id} {s.title} <span className="font-normal text-txt-tertiary">· p. {s.page}</span>
                         </p>
                       )}
-                      {s.problems.length === 0 && <p className="px-1 text-xs text-txt-tertiary">No problems in this section.</p>}
+                      {s.problems.length === 0 && <p className="px-1 text-xs text-txt-tertiary">No sub-headings listed.</p>}
                       <ul>
                         {problems
                           .filter((p) => p.section.id === s.id)

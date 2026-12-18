@@ -30,7 +30,7 @@ function bookPercent(bookId: string, data: AppData) {
 export const AUTO_LABEL: Record<string, string> = {
   none: 'Manual only',
   zetamac50: `Zetamac: ${ZETAMAC_RUNS} runs in a row ≥ ${ZETAMAC_GOAL}`,
-  'book:green-book': 'Green Book: 100% problems solved',
+  'book:green-book': 'Green Book: 100% sections solved',
 }
 
 export function autoState(auto: AutoProgress | undefined, data: AppData): AutoState | null {
@@ -41,9 +41,9 @@ export function autoState(auto: AutoProgress | undefined, data: AppData): AutoSt
   }
   if (auto.startsWith('book:')) {
     const p = bookPercent(auto.slice(5), data)
-    if (!p || p.total === 0) return { ratio: 0, label: '0% solved', met: false }
+    if (!p || p.total === 0) return { ratio: 0, label: '0% · no sections solved', met: false }
     const ratio = p.solved / p.total
-    return { ratio, label: `${Math.floor(ratio * 100)}% solved · ${p.solved}/${p.total}`, met: p.solved >= p.total }
+    return { ratio, label: `${Math.floor(ratio * 100)}% · ${p.solved}/${p.total} sections`, met: p.solved >= p.total }
   }
   return null
 }

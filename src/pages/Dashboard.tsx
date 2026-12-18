@@ -470,7 +470,7 @@ function WeekCard({ now }: { now: Date }) {
     { label: 'Sessions done', value: `${sessionsDone} / ${weekSessions.length}`, caption: daysLeft ? `${pluralize(daysLeft, 'day')} left` : 'last day', to: '/calendar?view=week' },
     { label: 'Tasks completed', value: String(tasksDone), to: '/tasks?filter=completed' },
     { label: 'Drill average', value: avg === null ? '—' : avg.toFixed(1), caption: best ? `best ${best}` : 'no runs yet', to: '/training' },
-    { label: 'Green Book', value: `${gb.solved} / ${gb.total}`, caption: 'problems solved', to: '/library' },
+    { label: 'Green Book', value: `${gb.solved} / ${gb.total}`, caption: 'sections solved', to: '/library' },
     { label: 'Streak', value: pluralize(s, 'day'), to: '/journal' },
   ]
 
