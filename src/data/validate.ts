@@ -1,4 +1,5 @@
 import { isHHmm, isISODate } from '@/lib/dates'
+import { normalizeAppData, isAutoProgress } from './normalize'
 import { TRACKS, type AppData } from './types'
 
 export type ValidationResult = { ok: true; data: AppData } | { ok: false; error: string }
@@ -18,6 +19,23 @@ function checkArray(
   return bad === -1 ? null : `"${key}[${bad}]" is invalid`
 }
 
+const STATUSES = ['todo', 'solved', 'review', 'skipped']
+
+/** `books` is optional (added later); when present it must be { [bookId]: progress }. */
+function validateBooks(books: unknown): string | null {
+  if (books === undefined) return null
+  if (!isObj(books)) return '"books" must be an object'
+  for (const [id, p] of Object.entries(books)) {
+    if (!isObj(p)) return `"books.${id}" is invalid`
+    if (p.statuses !== undefined) {
+      if (!Array.isArray(p.statuses)) return `"books.${id}.statuses" must be an array`
+      const bad = p.statuses.findIndex((s) => !isObj(s) || !isStr(s.problemId) || !STATUSES.includes(s.status as string))
+      if (bad !== -1) return `"books.${id}.statuses[${bad}]" is invalid`
+    }
+  }
+  return null
+}
+
 /** Validates an imported JSON export (version 1). */
 export function validateAppData(input: unknown): ValidationResult {
   if (!isObj(input)) return { ok: false, error: 'File is not a JSON object.' }
@@ -33,9 +51,22 @@ export function validateAppData(input: unknown): ValidationResult {
     checkArray(input, 'tasks', (t) => isStr(t.title) && ['low', 'medium', 'high'].includes(t.priority as string) && typeof t.done === 'boolean' && (t.dueDate === undefined || isISODate(t.dueDate))),
     checkArray(input, 'logs', (l) => isISODate(l.date) && typeof l.minutes === 'number' && l.minutes >= 0 && isStr(l.subjectId)),
     checkArray(input, 'drills', (d) => isStr(d.date) && typeof d.score === 'number' && typeof d.durationSec === 'number' && (d.source === undefined || d.source === 'builtin' || d.source === 'zetamac') && (d.opStats === undefined || Array.isArray(d.opStats))),
-    checkArray(input, 'milestones', (m) => isStr(m.title) && /^\d{4}-\d{2}$/.test(String(m.month)) && Array.isArray(m.tracks) && typeof m.done === 'boolean'),
+    checkArray(
+      input,
+      'milestones',
+      (m) =>
+        isStr(m.title) &&
+        /^\d{4}-\d{2}$/.test(String(m.month)) &&
+        Array.isArray(m.tracks) &&
+        m.tracks.every((t) => TRACKS.includes(t as never)) &&
+        typeof m.done === 'boolean' &&
+        (m.order === undefined || typeof m.order === 'number') &&
+        (m.targetDate === undefined || isISODate(m.targetDate)) &&
+        (m.autoProgress === undefined || isAutoProgress(m.autoProgress)),
+    ),
+    validateBooks(input.books),
   ].filter(Boolean)
   if (errors.length) return { ok: false, error: errors[0] as string }
 
-  return { ok: true, data: input as unknown as AppData }
+  return { ok: true, data: normalizeAppData(input as unknown as AppData) }
 }

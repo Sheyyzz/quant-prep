@@ -1,5 +1,5 @@
 import { createContext } from 'react'
-import type { AppData, CollectionKey, Profile } from './types'
+import type { AppData, BookProgress, CollectionKey, Profile } from './types'
 
 type Item<K extends CollectionKey> = AppData[K][number]
 
@@ -11,8 +11,11 @@ export interface DataContextValue {
   upsert<K extends CollectionKey>(key: K, item: Item<K>): void
   remove<K extends CollectionKey>(key: K, id: string): void
   setCollection<K extends CollectionKey>(key: K, items: AppData[K]): void
+  /** Updates one book's reading progress (created empty if missing). */
+  setBookProgress(bookId: string, update: (p: BookProgress) => BookProgress): void
   replaceAll(data: AppData): void
   loadDemo(): void
+  /** Wipes all data, including PDFs stored in IndexedDB, and reopens onboarding. */
   resetAll(): void
   completeOnboarding(profile: Profile, withDemo: boolean): void
   exportJSON(): string

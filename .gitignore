@@ -22,3 +22,6 @@ dist-ssr
 *.njsproj
 *.sln
 *.sw?
+
+# Never commit book PDFs (the Library loads the user's own copy into IndexedDB)
+*.pdf

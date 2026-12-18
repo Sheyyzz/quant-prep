@@ -73,14 +73,40 @@ export interface DrillScore {
 
 export type DrillSource = 'builtin' | 'zetamac'
 
+/**
+ * How a milestone can complete itself (it can always be checked by hand too).
+ * - 'book:<bookId>': done when 100% of the book's problems are solved
+ * - 'zetamac50': done after 5 runs in a row ≥ 50 (built-in or logged zetamac.com scores)
+ */
+export type AutoProgress = 'none' | 'zetamac50' | `book:${string}`
+
 export interface Milestone {
   id: string
   title: string
   description?: string
   month: string // yyyy-MM
   tracks: Track[] // [] = all tracks
+  /** Position within its month (ascending). */
+  order: number
   done: boolean
   doneAt?: string
+  targetDate?: ISODate
+  autoProgress?: AutoProgress
+}
+
+export interface ProblemStatus {
+  problemId: string
+  status: 'todo' | 'solved' | 'review' | 'skipped'
+  updatedAt: string
+}
+
+/** Reading progress for one book of the Library (the PDF itself is never part of AppData). */
+export interface BookProgress {
+  lastPdfPage: number
+  currentProblemId?: string
+  statuses: ProblemStatus[]
+  /** Active reading time in seconds. */
+  readingSeconds: number
 }
 
 export interface AppData {
@@ -92,9 +118,11 @@ export interface AppData {
   logs: LogEntry[]
   drills: DrillScore[]
   milestones: Milestone[]
+  /** Keyed by book id, e.g. 'green-book'. */
+  books: Record<string, BookProgress>
 }
 
-export type CollectionKey = Exclude<keyof AppData, 'version' | 'profile'>
+export type CollectionKey = Exclude<keyof AppData, 'version' | 'profile' | 'books'>
 export const DATA_KEYS: (keyof AppData)[] = [
   'version',
   'profile',
@@ -104,4 +132,5 @@ export const DATA_KEYS: (keyof AppData)[] = [
   'logs',
   'drills',
   'milestones',
+  'books',
 ]

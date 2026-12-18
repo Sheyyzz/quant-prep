@@ -1,4 +1,5 @@
 import { Outlet } from 'react-router-dom'
+import { AutoMilestones } from '../AutoMilestones'
 import { Onboarding } from '../Onboarding'
 import { MobileNav, Sidebar } from './Sidebar'
 import { Topbar } from './Topbar'
@@ -15,6 +16,7 @@ export function AppShell() {
       </div>
       <MobileNav />
       <Onboarding />
+      <AutoMilestones />
     </div>
   )
 }

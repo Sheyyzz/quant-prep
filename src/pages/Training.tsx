@@ -29,26 +29,16 @@ import {
   type Range,
   type SolvedProblem,
 } from '@/lib/drill'
+import { goalStreak, ZETAMAC_GOAL, ZETAMAC_RUNS } from '@/lib/milestones'
 import { cn, uid } from '@/lib/utils'
 import * as DialogPrimitive from '@radix-ui/react-dialog'
 
-const GOAL = 50
-const GOAL_RUNS = 5
-const ZETAMAC_MILESTONE = 'ms-zetamac-50'
+const GOAL = ZETAMAC_GOAL
+const GOAL_RUNS = ZETAMAC_RUNS
 const ZETAMAC_URL = 'https://arithmetic.zetamac.com'
 
 type Phase = 'setup' | 'running' | 'done'
 
-/** Consecutive most-recent runs at or above the goal. */
-function goalStreak(drills: DrillScore[]) {
-  const sorted = [...drills].sort((a, b) => b.date.localeCompare(a.date))
-  let n = 0
-  for (const d of sorted) {
-    if (d.score >= GOAL) n++
-    else break
-  }
-  return n
-}
 
 export default function TrainingPage() {
   const { data, upsert } = useData()
@@ -67,20 +57,8 @@ export default function TrainingPage() {
 
   const best = data.drills.reduce((m, d) => Math.max(m, d.score), 0)
 
-  /** Saves a run (built-in or logged from zetamac.com) and checks the roadmap milestone. */
-  const recordScore = useCallback(
-    (run: DrillScore) => {
-      upsert('drills', run)
-      // Roadmap: 50+ on 5 runs in a row (both sources count) checks the milestone.
-      const streak = goalStreak([...data.drills, run])
-      const ms = data.milestones.find((m) => m.id === ZETAMAC_MILESTONE)
-      if (streak >= GOAL_RUNS && ms && !ms.done) {
-        upsert('milestones', { ...ms, done: true, doneAt: new Date().toISOString() })
-        toast({ title: `Milestone unlocked: ${ms.title}`, description: 'Checked on your roadmap', tone: 'milestone' })
-      }
-    },
-    [upsert, data.drills, data.milestones, toast],
-  )
+  /** Saves a run (built-in or logged from zetamac.com). Milestones with autoProgress 'zetamac50' are checked by <AutoMilestones />. */
+  const recordScore = useCallback((run: DrillScore) => upsert('drills', run), [upsert])
 
   const updateConfig = (patch: Partial<DrillConfig>) => {
     const next = { ...config, ...patch }

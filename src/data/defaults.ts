@@ -33,17 +33,17 @@ export const DEFAULT_PROFILE: Profile = {
   weeklyGoalHours: 12,
 }
 
-type MilestoneSeed = Omit<Milestone, 'done' | 'doneAt'>
+type MilestoneSeed = Omit<Milestone, 'done' | 'doneAt' | 'order'>
 
 export const DEFAULT_MILESTONES: MilestoneSeed[] = [
   { id: 'ms-greenbook-1', month: '2027-01', tracks: ['trader', 'researcher', 'dev'], title: 'Green Book — chapters 1–3', description: 'Brain teasers, calculus & linear algebra, probability theory basics.' },
   { id: 'ms-zetamac-35', month: '2027-01', tracks: ['trader', 'researcher'], title: 'Zetamac 35+', description: 'Daily 120 s drills, default settings.' },
   { id: 'ms-portswigger-1', month: '2027-01', tracks: ['cyber'], title: 'PortSwigger Academy — SQLi & XSS', description: 'All apprentice + practitioner labs for both topics.' },
   { id: 'ms-neetcode-50', month: '2027-02', tracks: ['dev', 'trader', 'researcher'], title: 'NeetCode 150 — first 50', description: 'Arrays, two pointers, sliding window, stack, binary search.' },
-  { id: 'ms-greenbook-full', month: '2027-02', tracks: ['trader', 'researcher', 'dev'], title: 'Green Book — full', description: 'Finish stochastic processes, finance and algorithms chapters.' },
+  { id: 'ms-greenbook-full', month: '2027-02', tracks: ['trader', 'researcher', 'dev'], title: 'Green Book — full', description: 'Every problem solved — tracked in the Library.', autoProgress: 'book:green-book' },
   { id: 'ms-heard', month: '2027-03', tracks: ['trader', 'researcher'], title: 'Heard on the Street', description: 'Quantitative questions, all sections, with timed redo.' },
   { id: 'ms-ctf-1', month: '2027-03', tracks: ['cyber'], title: 'First CTF (team)', description: 'Play a weekend CTF and write up 3 challenges.' },
-  { id: 'ms-zetamac-50', month: '2027-04', tracks: ['trader', 'researcher'], title: 'Zetamac 50+', description: 'Consistent 50+ over a week of runs.' },
+  { id: 'ms-zetamac-50', month: '2027-04', tracks: ['trader', 'researcher'], title: 'Zetamac 50+', description: '5 runs in a row at 50+ (built-in drill or zetamac.com).', autoProgress: 'zetamac50' },
   { id: 'ms-natenberg', month: '2027-04', tracks: ['trader'], title: 'Natenberg — Option Volatility & Pricing', description: 'Parts I–III, Greeks and volatility trading strategies.' },
   { id: 'ms-shreve', month: '2027-04', tracks: ['researcher'], title: 'Shreve — Stochastic Calculus I', description: 'Binomial model, martingales, risk-neutral pricing.' },
   { id: 'ms-portswigger-2', month: '2027-04', tracks: ['cyber'], title: 'PortSwigger Academy — full apprentice path', description: 'Auth, access control, SSRF, deserialization.' },
@@ -56,7 +56,12 @@ export const DEFAULT_MILESTONES: MilestoneSeed[] = [
 ]
 
 export function defaultMilestones(): Milestone[] {
-  return DEFAULT_MILESTONES.map((m) => ({ ...m, done: false }))
+  const perMonth = new Map<string, number>()
+  return DEFAULT_MILESTONES.map((m) => {
+    const order = perMonth.get(m.month) ?? 0
+    perMonth.set(m.month, order + 1)
+    return { ...m, order, done: false }
+  })
 }
 
 /** Empty workspace: profile + subjects + roadmap, no activity. */
@@ -70,6 +75,7 @@ export function emptyData(profile: Profile = DEFAULT_PROFILE): AppData {
     logs: [],
     drills: [],
     milestones: defaultMilestones(),
+    books: {},
   }
 }
 
@@ -172,5 +178,20 @@ export function demoData(today = new Date(), profile: Profile = DEFAULT_PROFILE)
   }
 
   const milestones = defaultMilestones()
-  return { version: 1, profile, subjects: DEFAULT_SUBJECTS.map((s) => ({ ...s })), sessions, tasks, logs, drills, milestones }
+  // Green Book: brain teasers under way (statuses only; the PDF is the user's own copy).
+  const at = subDays(today, 1).toISOString()
+  const solved = ['2.1:0', '2.1:1', '2.2:0', '2.2:1', '2.2:2', '2.2:3', '2.2:5']
+  const books = {
+    'green-book': {
+      lastPdfPage: 7 + 16,
+      currentProblemId: '2.2:4',
+      readingSeconds: 3 * 3600 + 20 * 60,
+      statuses: [
+        ...solved.map((problemId) => ({ problemId, status: 'solved' as const, updatedAt: at })),
+        { problemId: '2.2:4', status: 'review' as const, updatedAt: at },
+      ],
+    },
+  }
+
+  return { version: 1, profile, subjects: DEFAULT_SUBJECTS.map((s) => ({ ...s })), sessions, tasks, logs, drills, milestones, books }
 }

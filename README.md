@@ -16,7 +16,8 @@ Recharts and React Router. Design source: [Figma](https://www.figma.com/design/m
 | **Tasks** | To-do list with subject, due date and priority. Filters: All / Today / Upcoming / Overdue / Completed + subject + priority, sorting, quick add, progress by subject. |
 | **Training** | Zetamac-style arithmetic drill (30/60/120/180 s, + − × ÷, configurable ranges; − and ÷ are + and × in reverse). Answers validate on every keystroke. Results dialog with per-operation breakdown, score history chart and recent runs. A “Play on zetamac.com” link and a field to log scores made there: both sources count in the history and for the “Zetamac 50+” milestone (five 50+ runs in a row). |
 | **Journal** | Log study sessions (date, duration, subject, note). Feeds the dashboard stats. Hours by subject and a 12-week activity heatmap. |
-| **Roadmap** | Checkable milestones Jan–Jul 2027 filtered by track (Green Book, Heard on the Street, Zetamac 50+, NeetCode 150, Natenberg / Shreve, PortSwigger, CTFs, mock interviews…), overall progress, live countdown, custom milestones. |
+| **Library** | Read your own copy of the Green Book in the app (continuous scroll, zoom, go to page). The current chapter, section and problems are detected from the page number; mark problems to do / solved / review / skipped, follow progress per chapter, and log reading time to the Journal. Dashboard shows a “Continue reading” card. |
+| **Roadmap** | Milestones Jan–Jul 2027 filtered by track (Green Book, Heard on the Street, Zetamac 50+, NeetCode 150, Natenberg / Shreve, PortSwigger, CTFs, mock interviews…), overall progress, live countdown. Edit mode: add, edit, delete, reorder, move between months, reset to the default roadmap. Some milestones complete themselves (Green Book at 100% solved, Zetamac 50+ after five 50+ runs in a row). |
 | **Settings** | Profile, subjects (add / rename / recolor / delete), JSON export and validated import, load demo data, reset everything (type `RESET`). |
 
 On first launch an onboarding screen asks for your name, track, target date and weekly goal,
@@ -60,7 +61,11 @@ No environment variables are needed.
 - **Import** accepts the same file. It is validated (version, profile, every collection's shape)
   before a confirmation dialog, and it **replaces** all current data.
 - The drill settings (duration, operations, ranges) are remembered separately under
-  `quant-prep:ui:drill-config`.
+  `quant-prep:ui:drill-config:v2`.
+- **Book PDFs are never part of the app.** The Library asks you to load your own copy; it is kept in
+  IndexedDB (`quant-prep:book:<bookId>`), never uploaded, bundled or exported (`*.pdf` is git-ignored).
+  Only reading progress (`books`) goes into the JSON export. “Remove PDF” deletes it; Reset deletes it too.
+- Older exports (without `books`, milestone `order` / `autoProgress`) still import.
 
 ### Architecture
 

@@ -4,6 +4,7 @@ import { addWeeks, format, isSameDay, isToday, isWeekend, subDays } from 'date-f
 import { Area, AreaChart, CartesianGrid, ResponsiveContainer, Tooltip, XAxis, YAxis } from 'recharts'
 import { CalendarPlus, ChevronLeft, ChevronRight, PenSquare, Plus, Search } from 'lucide-react'
 import decor from '@/assets/decor.svg'
+import { ContinueReadingCard } from '@/components/ContinueReadingCard'
 import { EmptyState } from '@/components/EmptyState'
 import { SessionDialog, type SessionDraft } from '@/components/SessionDialog'
 import { StatCard } from '@/components/StatCard'
@@ -364,6 +365,7 @@ export default function Dashboard() {
     <div className="grid min-w-0 grid-cols-1 gap-6 xl:grid-cols-[minmax(0,640fr)_minmax(0,632fr)]">
       <div className="flex min-w-0 flex-col gap-6">
         <StatisticsCard />
+        <ContinueReadingCard />
         <div className="flex flex-col gap-6 sm:flex-row">
           <SubjectsCard />
           <MilestoneCard />
