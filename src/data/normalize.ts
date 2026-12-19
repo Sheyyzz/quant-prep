@@ -1,6 +1,6 @@
 import type { AppData, AutoProgress, BookProgress, Milestone } from './types'
 
-const AUTO = /^(none|zetamac50|book:[a-z0-9-]+)$/
+const AUTO = /^(none|zetamac50|zetamac:\d{1,3}|book:[a-z0-9-]+)$/
 
 export function isAutoProgress(v: unknown): v is AutoProgress {
   return typeof v === 'string' && AUTO.test(v)
@@ -13,11 +13,11 @@ export function normalizeMilestones(list: Milestone[]): Milestone[] {
     const next = perMonth.get(m.month) ?? 0
     const order = typeof m.order === 'number' && Number.isFinite(m.order) ? m.order : next
     perMonth.set(m.month, Math.max(next, order + 1))
-    return {
-      ...m,
-      order,
-      autoProgress: isAutoProgress(m.autoProgress) ? m.autoProgress : undefined,
-    }
+    let autoProgress = isAutoProgress(m.autoProgress) ? m.autoProgress : undefined
+    if (autoProgress === 'zetamac50') autoProgress = 'zetamac:50' // legacy rule name
+    // The default "Zetamac 35+" milestone gained a rule later; 'none' set by the user is kept.
+    if (m.id === 'ms-zetamac-35' && autoProgress === undefined) autoProgress = 'zetamac:35'
+    return { ...m, order, autoProgress }
   })
 }
 

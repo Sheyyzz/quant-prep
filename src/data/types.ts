@@ -37,6 +37,8 @@ export interface Session {
   end: HHmm
   subjectId: string
   notes?: string
+  /** Marked as missed from the dashboard (a past session that won't be logged). */
+  missed?: boolean
 }
 
 export interface Task {
@@ -78,9 +80,10 @@ export type DrillSource = 'builtin' | 'zetamac'
 /**
  * How a milestone can complete itself (it can always be checked by hand too).
  * - 'book:<bookId>': done when 100% of the book's TOC sections are solved
- * - 'zetamac50': done after 5 runs in a row ≥ 50 (built-in or logged zetamac.com scores)
+ * - 'zetamac:<n>': n < 50 → best score ≥ n on any run; n ≥ 50 → 5 runs in a row ≥ n
+ *   (built-in or logged zetamac.com scores). Legacy 'zetamac50' = 'zetamac:50'.
  */
-export type AutoProgress = 'none' | 'zetamac50' | `book:${string}`
+export type AutoProgress = 'none' | 'zetamac50' | `zetamac:${number}` | `book:${string}`
 
 export interface Milestone {
   id: string

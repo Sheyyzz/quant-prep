@@ -29,15 +29,31 @@ function bookPercent(bookId: string, data: AppData) {
 
 export const AUTO_LABEL: Record<string, string> = {
   none: 'Manual only',
+  'zetamac:35': 'Zetamac: best score ≥ 35',
+  'zetamac:50': `Zetamac: ${ZETAMAC_RUNS} runs in a row ≥ ${ZETAMAC_GOAL}`,
   zetamac50: `Zetamac: ${ZETAMAC_RUNS} runs in a row ≥ ${ZETAMAC_GOAL}`,
   'book:green-book': 'Green Book: 100% sections solved',
 }
 
+/** Threshold of a Zetamac rule ('zetamac:35', legacy 'zetamac50'), or null. */
+export function zetamacThreshold(auto?: AutoProgress): number | null {
+  if (auto === 'zetamac50') return 50
+  const m = /^zetamac:(\d{1,3})$/.exec(auto ?? '')
+  return m ? Number(m[1]) : null
+}
+
 export function autoState(auto: AutoProgress | undefined, data: AppData): AutoState | null {
   if (!auto || auto === 'none') return null
-  if (auto === 'zetamac50') {
-    const streak = Math.min(ZETAMAC_RUNS, goalStreak(data.drills))
-    return { ratio: streak / ZETAMAC_RUNS, label: `${streak} / ${ZETAMAC_RUNS} runs ≥ ${ZETAMAC_GOAL}`, met: streak >= ZETAMAC_RUNS }
+  const goal = zetamacThreshold(auto)
+  if (goal !== null) {
+    if (goal >= ZETAMAC_GOAL) {
+      // High bar: consistency matters — N runs in a row at or above the goal.
+      const streak = Math.min(ZETAMAC_RUNS, goalStreak(data.drills, goal))
+      return { ratio: streak / ZETAMAC_RUNS, label: `${streak} / ${ZETAMAC_RUNS} runs ≥ ${goal}`, met: streak >= ZETAMAC_RUNS }
+    }
+    // Lower bar: reach it once (best score on any run, built-in or zetamac.com).
+    const best = data.drills.reduce((m, d) => Math.max(m, d.score), 0)
+    return { ratio: Math.min(1, best / goal), label: `best ${best} / ${goal}`, met: best >= goal }
   }
   if (auto.startsWith('book:')) {
     const p = bookPercent(auto.slice(5), data)

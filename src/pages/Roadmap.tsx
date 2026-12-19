@@ -373,7 +373,7 @@ function MilestoneDialog({
   )
 }
 
-const AUTO_OPTIONS: AutoProgress[] = ['none', 'zetamac50', 'book:green-book']
+const AUTO_OPTIONS: AutoProgress[] = ['none', 'zetamac:35', 'zetamac:50', 'book:green-book']
 
 function MilestoneForm({ initial, defaultTrack, onDone }: { initial?: Milestone; defaultTrack: Track | 'all'; onDone: () => void }) {
   const { data, upsert } = useData()
@@ -411,7 +411,8 @@ function MilestoneForm({ initial, defaultTrack, onDone }: { initial?: Milestone;
       done: initial?.done ?? false,
       doneAt: initial?.doneAt,
       targetDate: targetDate || undefined,
-      autoProgress: auto === 'none' ? undefined : auto,
+      // 'none' is stored explicitly so a deliberate choice survives normalization.
+      autoProgress: auto,
     }
     upsert('milestones', next)
     toast({ title: editing ? 'Milestone updated' : 'Milestone added', description: `${next.title} · ${monthLabel(month)}` })
@@ -459,9 +460,9 @@ function MilestoneForm({ initial, defaultTrack, onDone }: { initial?: Milestone;
         </fieldset>
         <Field label="Auto-complete" htmlFor="m-auto">
           <Select id="m-auto" value={auto} onChange={(e) => setAuto(e.target.value as AutoProgress)}>
-            {AUTO_OPTIONS.map((a) => (
+            {(AUTO_OPTIONS.includes(auto) ? AUTO_OPTIONS : [...AUTO_OPTIONS, auto]).map((a) => (
               <option key={a} value={a}>
-                {AUTO_LABEL[a]}
+                {AUTO_LABEL[a] ?? a}
               </option>
             ))}
           </Select>

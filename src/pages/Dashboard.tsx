@@ -218,12 +218,14 @@ function Shortcuts({ onLog, onPlan }: { onLog: () => void; onPlan: () => void })
               ? `Green Book · ${current.section.id} ${current.title} · p. ${current.page}`
               : 'Green Book · start at chapter 1'}
         </p>
-        <div className="mt-3 flex items-center gap-3">
-          <span className="h-1.5 flex-1 overflow-hidden rounded-full bg-white/25">
-            <span className="block h-full rounded-full bg-white" style={{ width: `${pct}%` }} />
-          </span>
-          <span className="tabular text-xs">{pct}%</span>
-        </div>
+        {hasPdf !== false && (
+          <div className="mt-3 flex items-center gap-3">
+            <span className="h-1.5 flex-1 overflow-hidden rounded-full bg-white/25">
+              <span className="block h-full rounded-full bg-white" style={{ width: `${pct}%` }} />
+            </span>
+            <span className="tabular text-xs">{pct}%</span>
+          </div>
+        )}
       </Tile>
       <Tile tone="light" icon={<Clock />} title="Log study time" onClick={onLog} label="Log study time in the journal">
         <p className={cn(muted, 'text-txt-secondary')}>Add a session to the journal</p>
@@ -274,11 +276,20 @@ function ScheduleCard({
   const nowMin = now.getHours() * 60 + now.getMinutes()
   const sorted = useMemo(() => [...sessions].sort((a, b) => a.start.localeCompare(b.start)), [sessions])
   const activeSession = sorted.find((s) => s.id === active?.id)
+  const [logDraft, setLogDraft] = useState<Partial<LogEntry> | null>(null)
+  // "Start" only for the session happening now, or else the next one. Past sessions never get it.
+  const open = (s: Session) => !isLogged(s, data.logs) && !s.missed
   const focusId =
     activeSession?.id ??
-    sorted.find((s) => !isLogged(s, data.logs) && minutesOf(s.start) <= nowMin && nowMin < minutesOf(s.end))?.id ??
-    sorted.find((s) => !isLogged(s, data.logs) && minutesOf(s.start) > nowMin)?.id
+    sorted.find((s) => open(s) && minutesOf(s.start) <= nowMin && nowMin < minutesOf(s.end))?.id ??
+    sorted.find((s) => open(s) && minutesOf(s.start) > nowMin)?.id
 
+  const logIt = (s: Session) =>
+    setLogDraft({ date: s.date, minutes: minutesOf(s.end) - minutesOf(s.start), subjectId: s.subjectId, note: s.title, sessionId: s.id })
+  const markMissed = (s: Session) => {
+    upsert('sessions', { ...s, missed: true })
+    toast({ title: 'Marked as missed', description: s.title, tone: 'info', action: { label: 'Undo', onClick: () => upsert('sessions', { ...s, missed: undefined }) } })
+  }
   const log = (s: Session, minutes: number) => {
     upsert('logs', { id: uid('l-'), date: s.date, minutes: Math.max(1, minutes), subjectId: s.subjectId, note: s.title, sessionId: s.id })
     toast({ title: 'Session logged', description: `${s.title} · ${formatMinutes(Math.max(1, minutes))}` })
@@ -312,14 +323,19 @@ function ScheduleCard({
           {sorted.map((s) => {
             const subject = get(s.subjectId)
             const logged = isLogged(s, data.logs)
-            const focus = s.id === focusId && !logged
             const running = s.id === activeSession?.id
             const past = minutesOf(s.end) <= nowMin
+            const focus = s.id === focusId && !logged && (running || !past)
+            const missed = !logged && !!s.missed
             const startsIn = minutesOf(s.start) - nowMin
             return (
               <li
                 key={s.id}
-                className={cn('flex items-center gap-3 rounded-2xl border px-4 py-3', focus ? 'border-royal-200 bg-royal-50' : 'border-border bg-white')}
+                className={cn(
+                  'flex items-center gap-3 rounded-2xl border px-4 py-3',
+                  focus ? 'border-royal-200 bg-royal-50' : 'border-border bg-white',
+                  missed && 'opacity-60',
+                )}
               >
                 <button type="button" onClick={() => onEdit(s)} className="flex min-w-0 flex-1 items-center gap-3 text-left">
                   <span className="tabular w-11 shrink-0 text-[13px] leading-tight">
@@ -328,7 +344,7 @@ function ScheduleCard({
                   </span>
                   <span className="h-9 w-[3px] shrink-0 rounded-full" style={{ background: subject.color }} aria-hidden />
                   <span className="min-w-0">
-                    <span className={cn('block truncate text-[15px] font-medium', logged && 'text-txt-tertiary line-through')}>{s.title}</span>
+                    <span className={cn('block truncate text-[15px] font-medium', (logged || missed) && 'text-txt-tertiary line-through')}>{s.title}</span>
                     <span className="block truncate text-xs text-txt-secondary">{subject.name}</span>
                   </span>
                 </button>
@@ -342,10 +358,22 @@ function ScheduleCard({
                   <Button size="sm" onClick={() => start(s)}>
                     <Play /> Start
                   </Button>
+                ) : missed ? (
+                  <span className="flex shrink-0 items-center gap-1">
+                    <Badge tone="neutral">Missed</Badge>
+                    <Button size="sm" variant="ghost" className="px-2 text-txt-secondary" onClick={() => logIt(s)}>
+                      Log it
+                    </Button>
+                  </span>
                 ) : past ? (
-                  <Button size="sm" variant="ghost" onClick={() => log(s, minutesOf(s.end) - minutesOf(s.start))} className="text-txt-secondary">
-                    <Check /> Log
-                  </Button>
+                  <span className="flex shrink-0 items-center gap-1">
+                    <Button size="sm" variant="secondary" onClick={() => logIt(s)}>
+                      <Check /> Log it
+                    </Button>
+                    <button type="button" onClick={() => markMissed(s)} className="rounded-full px-2 py-1 text-xs text-txt-tertiary hover:text-ink">
+                      Missed
+                    </button>
+                  </span>
                 ) : (
                   <span className="shrink-0 text-xs text-txt-secondary">{relative(startsIn)}</span>
                 )}
@@ -357,6 +385,7 @@ function ScheduleCard({
       <button type="button" onClick={onAdd} className="mt-auto flex items-center gap-2 self-start text-[13px] text-txt-secondary hover:text-ink">
         <Plus className="size-4" /> Add a session
       </button>
+      <LogDialog open={!!logDraft} entry={logDraft ?? undefined} onOpenChange={(o) => !o && setLogDraft(null)} />
     </Card>
   )
 }
