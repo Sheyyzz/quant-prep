@@ -1,7 +1,7 @@
 import { useEffect, useMemo, useState, type FormEvent, type ReactNode } from 'react'
 import { Link } from 'react-router-dom'
 import { differenceInCalendarDays, endOfWeek, format, startOfWeek, subWeeks } from 'date-fns'
-import { ArrowRight, BookOpen, CalendarDays, CalendarPlus, Check, CheckSquare, Clock, Play, Plus, Square, Zap } from 'lucide-react'
+import { ArrowRight, BookOpen, CalendarDays, CalendarPlus, CheckSquare, Clock, Play, Plus, Square, Zap } from 'lucide-react'
 import { EmptyState } from '@/components/EmptyState'
 import { LogDialog } from '@/components/LogDialog'
 import { SessionDialog, type SessionDraft } from '@/components/SessionDialog'
