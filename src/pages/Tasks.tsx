@@ -67,6 +67,22 @@ export default function TasksPage() {
   const [prioFilter, setPrioFilter] = useState<'all' | Priority>('all')
   const [sort, setSort] = useState<SortKey>('due')
   const [dialog, setDialog] = useState<{ open: boolean; initial?: Partial<Task> }>({ open: false })
+  const [showCompleted, setShowCompleted] = useState(() => {
+    try {
+      return localStorage.getItem('quant-prep:ui:tasks-show-completed') === '1'
+    } catch {
+      return false
+    }
+  })
+  const toggleShowCompleted = () =>
+    setShowCompleted((v) => {
+      try {
+        localStorage.setItem('quant-prep:ui:tasks-show-completed', v ? '0' : '1')
+      } catch {
+        /* per-browser convenience only */
+      }
+      return !v
+    })
 
   const today = todayISO()
   const { tasks } = data
@@ -202,14 +218,31 @@ export default function TasksPage() {
           />
         ) : (
           <div className="flex flex-col gap-5">
-            {groups.map((g) => (
+            {groups.map((g) => {
+              // In "All", completed tasks stay folded unless the user opened them.
+              const collapsible = g.key === 'completed' && status === 'all'
+              const folded = collapsible && !showCompleted
+              return (
               <section key={g.key} aria-label={g.label} className="flex flex-col gap-2">
-                <h2 className="flex items-center gap-2 text-[15px] font-medium">
-                  <span className="size-2 rounded-full" style={{ background: g.color }} />
-                  {g.label}
-                  <span className="text-[13px] font-normal text-txt-tertiary">{g.items.length}</span>
-                </h2>
-                {g.items.map((t) => (
+                {collapsible ? (
+                  <button
+                    type="button"
+                    aria-expanded={!folded}
+                    onClick={toggleShowCompleted}
+                    className="flex items-center gap-2 self-start rounded-full text-[15px] font-medium text-txt-secondary hover:text-ink"
+                  >
+                    <ChevronDown className={cn('size-4 transition-transform', folded && '-rotate-90')} />
+                    {folded ? 'Show completed' : 'Hide completed'}
+                    <span className="text-[13px] font-normal text-txt-tertiary">({g.items.length})</span>
+                  </button>
+                ) : (
+                  <h2 className="flex items-center gap-2 text-[15px] font-medium">
+                    <span className="size-2 rounded-full" style={{ background: g.color }} />
+                    {g.label}
+                    <span className="text-[13px] font-normal text-txt-tertiary">{g.items.length}</span>
+                  </h2>
+                )}
+                {!folded && g.items.map((t) => (
                   <TaskRow
                     key={t.id}
                     task={t}
@@ -220,7 +253,8 @@ export default function TasksPage() {
                   />
                 ))}
               </section>
-            ))}
+              )
+            })}
           </div>
         )}
       </Card>

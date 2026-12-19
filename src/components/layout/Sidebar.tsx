@@ -1,5 +1,5 @@
 import { NavLink } from 'react-router-dom'
-import { LogOut, Settings2 } from 'lucide-react'
+import { Settings2 } from 'lucide-react'
 import mark from '@/assets/mark.svg'
 import { cn } from '@/lib/utils'
 import { NAV } from './nav'
@@ -34,15 +34,7 @@ export function Sidebar() {
         <NavLink to="/settings" title="Settings" aria-label="Settings" className={({ isActive }) => cn(item, isActive && active)}>
           <Settings2 strokeWidth={2} />
         </NavLink>
-        <button
-          type="button"
-          disabled
-          title="Sign out — available once cloud sync is enabled. Your data stays in this browser."
-          aria-label="Sign out (unavailable in local mode)"
-          className={cn(item, 'cursor-not-allowed opacity-60 hover:bg-transparent hover:text-[#8D8FA0]')}
-        >
-          <LogOut strokeWidth={2} />
-        </button>
+        {/* Sign out comes back with cloud sync; in local mode there is no account to leave. */}
       </div>
     </aside>
   )

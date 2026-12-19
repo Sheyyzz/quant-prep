@@ -72,9 +72,6 @@ export default function Dashboard() {
   const todaySessions = data.sessions.filter((s) => s.date === today)
   const dueToday = data.tasks.filter((t) => !t.done && t.dueDate && t.dueDate <= today)
   const days = daysUntil(data.profile.targetDate)
-  const weekStart = toISODate(startOfWeek(now, WEEK_OPTS))
-  const weekMinutes = data.logs.filter((l) => l.date >= weekStart && l.date <= today).reduce((n, l) => n + l.minutes, 0)
-  const goal = data.profile.weeklyGoalHours
   const firstName = data.profile.name.trim().split(/\s+/)[0] || 'there'
 
   return (
@@ -89,22 +86,6 @@ export default function Dashboard() {
             {pluralize(days, 'day')} until applications open
           </p>
         </div>
-        <Link
-          to="/journal"
-          className="flex items-center gap-3 rounded-full border border-border bg-white px-4 py-2 text-[13px] transition-colors hover:bg-subtle"
-          aria-label={goal ? `Weekly goal: ${fmtH(+(weekMinutes / 60).toFixed(1))} of ${goal} hours` : 'Hours this week'}
-        >
-          <span className="text-txt-secondary">{goal ? 'Weekly goal' : 'This week'}</span>
-          {goal ? (
-            <span className="h-1.5 w-28 overflow-hidden rounded-full bg-royal-50 sm:w-32">
-              <span className="block h-full rounded-full bg-royal" style={{ width: `${Math.min(100, (weekMinutes / 60 / goal) * 100)}%` }} />
-            </span>
-          ) : null}
-          <span className="tabular font-medium">
-            {fmtH(+(weekMinutes / 60).toFixed(1))}
-            {goal ? ` / ${goal}` : ''} h
-          </span>
-        </Link>
       </header>
 
       <Shortcuts onLog={() => setLogOpen(true)} onPlan={() => setSessionDialog({ open: true, initial: { date: today } })} />
@@ -367,8 +348,8 @@ function ScheduleCard({
                   </span>
                 ) : past ? (
                   <span className="flex shrink-0 items-center gap-1">
-                    <Button size="sm" variant="secondary" onClick={() => logIt(s)}>
-                      <Check /> Log it
+                    <Button size="sm" variant="secondary" className="px-3" onClick={() => logIt(s)}>
+                      Log it
                     </Button>
                     <button type="button" onClick={() => markMissed(s)} className="rounded-full px-2 py-1 text-xs text-txt-tertiary hover:text-ink">
                       Missed
@@ -489,10 +470,13 @@ function WeekCard({ now }: { now: Date }) {
   const s = streak(data.logs)
   const daysLeft = differenceInCalendarDays(we, now)
 
-  const rows: { label: string; value: string; caption?: string; to: string }[] = [
+  const goal = data.profile.weeklyGoalHours
+  const rows: { label: string; value: string; caption?: string; to: string; progress?: number }[] = [
     {
       label: 'Study time',
-      value: `${fmtH(+hours.toFixed(1))} h`,
+      // The weekly goal lives here (it used to be duplicated in the page header).
+      value: goal ? `${fmtH(+hours.toFixed(1))} / ${goal} h` : `${fmtH(+hours.toFixed(1))} h`,
+      progress: goal ? Math.min(1, hours / goal) : undefined,
       caption: `${delta >= 0 ? '+' : '−'}${fmtH(+Math.abs(delta).toFixed(1))} vs last week`,
       to: '/journal',
     },
@@ -510,8 +494,20 @@ function WeekCard({ now }: { now: Date }) {
         {rows.map((r) => (
           <Link key={r.label} to={r.to} className="flex items-center justify-between gap-3 border-b border-border py-3.5 hover:bg-subtle/60">
             <dt className="text-[13px] text-txt-secondary">{r.label}</dt>
-            <dd className="text-right">
+            <dd className="flex flex-col items-end text-right">
               <span className="tabular block text-[15px] font-medium">{r.value}</span>
+              {r.progress !== undefined && (
+                <span
+                  className="my-1 block h-1 w-24 overflow-hidden rounded-full bg-royal-50"
+                  role="progressbar"
+                  aria-label="Weekly goal"
+                  aria-valuenow={Math.round(r.progress * 100)}
+                  aria-valuemin={0}
+                  aria-valuemax={100}
+                >
+                  <span className="block h-full rounded-full bg-royal" style={{ width: `${r.progress * 100}%` }} />
+                </span>
+              )}
               {r.caption && <span className="block text-xs text-txt-tertiary">{r.caption}</span>}
             </dd>
           </Link>

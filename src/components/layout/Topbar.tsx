@@ -1,11 +1,10 @@
 import { useEffect, useMemo, useRef, useState } from 'react'
 import { Link, useNavigate } from 'react-router-dom'
 import { format } from 'date-fns'
-import { Bell, BookOpen, Calendar, CheckSquare, ChevronDown, MessageSquare, Search } from 'lucide-react'
+import { BookOpen, Calendar, CheckSquare, ChevronDown, Search } from 'lucide-react'
 import mark from '@/assets/mark.svg'
 import { useData, useSubjects } from '@/data/hooks'
 import { fromISODate } from '@/lib/dates'
-import { todaysTasks } from '@/lib/stats'
 import { cn, initials } from '@/lib/utils'
 import { SubjectDot } from '../SubjectChip'
 
@@ -118,12 +117,8 @@ function GlobalSearch() {
   )
 }
 
-const iconBtn =
-  'relative grid size-11 shrink-0 place-items-center rounded-full border border-border bg-white text-ink transition-colors hover:bg-subtle focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-royal/30 [&_svg]:size-5'
-
 export function Topbar() {
   const { data } = useData()
-  const due = todaysTasks(data.tasks).length
 
   return (
     <header className="flex items-center gap-3 lg:[html[data-reader-focus]_&]:hidden">
@@ -131,13 +126,6 @@ export function Topbar() {
         <img src={mark} width={40} height={40} alt="" />
       </Link>
       <GlobalSearch />
-      <Link to="/tasks?filter=today" className={cn(iconBtn, 'hidden sm:grid')} aria-label={`${due} tasks due today`} title="Today's tasks">
-        <Bell strokeWidth={2} />
-        {due > 0 && <span className="absolute right-2.5 top-2.5 size-2 rounded-full bg-danger ring-2 ring-white" />}
-      </Link>
-      <Link to="/journal" className={cn(iconBtn, 'hidden sm:grid')} aria-label="Journal" title="Journal">
-        <MessageSquare strokeWidth={2} />
-      </Link>
       <Link
         to="/settings"
         aria-label="Profile & settings"
