@@ -37,3 +37,13 @@ export function SubjectChip({
     </Comp>
   )
 }
+
+/** Read-only subject label (direction A): a short vertical tick in the subject colour + small caps. */
+export function SubjectTag({ subject, className }: { subject: Pick<Subject, 'name' | 'color'>; className?: string }) {
+  return (
+    <span className={cn('inline-flex min-w-0 items-center gap-1.5 text-[11px] font-medium uppercase tracking-[0.08em] text-txt-secondary', className)}>
+      <span aria-hidden className="h-2.5 w-0.5 shrink-0 rounded-full" style={{ background: subject.color }} />
+      <span className="truncate">{subject.name}</span>
+    </span>
+  )
+}

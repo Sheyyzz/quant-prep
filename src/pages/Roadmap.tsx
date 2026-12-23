@@ -52,7 +52,7 @@ const monthLabel = (m: string, fmt = 'MMM yyyy') => format(parse(m, 'yyyy-MM', n
 
 function tracksLabel(tracks: Track[]) {
   if (!tracks.length || tracks.length === TRACKS.length) return 'All tracks'
-  return tracks.map((t) => TRACK_LABEL[t]).join(' · ')
+  return tracks.map((t) => TRACK_LABEL[t]).join(' / ')
 }
 
 /** Renumbers a month's milestones 0..n in the given order. */
@@ -300,7 +300,7 @@ function MilestoneRow({
       {m.targetDate && !m.done && (
         <span className="hidden shrink-0 text-xs text-txt-secondary md:inline">by {format(fromISODate(m.targetDate), 'MMM d')}</span>
       )}
-      <span className="hidden shrink-0 text-xs text-royal sm:inline">{tracksLabel(m.tracks)}</span>
+      <span className="hidden shrink-0 text-[11px] font-medium uppercase tracking-[0.08em] text-txt-secondary sm:inline">{tracksLabel(m.tracks)}</span>
       {!editing && (m.done ? <Badge tone="success">Done</Badge> : <Badge tone="neutral">{monthLabel(m.month, 'MMM')}</Badge>)}
       {editing && (
         <div className="flex shrink-0 items-center">
