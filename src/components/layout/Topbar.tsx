@@ -10,6 +10,7 @@ import { LivePill } from '../LivePill'
 import { SubjectDot } from '../SubjectChip'
 import { useToast } from '../ui/toast-context'
 import { NAV } from './nav'
+import { useSidebarCollapsed } from './sidebarState'
 
 type Result = { key: string; kind: 'Task' | 'Session' | 'Subject'; label: string; sub: string; to: string; color?: string }
 
@@ -124,6 +125,7 @@ export function Topbar() {
   const { data } = useData()
   const { pathname } = useLocation()
   const { live, start } = useLiveSession()
+  const { collapsed } = useSidebarCollapsed()
   const toast = useToast()
   const page = pathname.startsWith('/settings')
     ? 'Settings'
@@ -135,7 +137,13 @@ export function Topbar() {
   }
 
   return (
-    <header className="sticky top-0 z-30 flex min-h-12 items-center gap-2 border-b border-transparent bg-white/95 px-4 py-2 backdrop-blur sm:gap-3 lg:[html[data-reader-focus]_&]:hidden">
+    <header
+      className={cn(
+        'sticky top-0 z-30 flex min-h-12 items-center gap-2 border-b border-transparent bg-white/95 px-4 py-2 backdrop-blur sm:gap-3 lg:[html[data-reader-focus]_&]:hidden',
+        // Leave room for the sidebar's logo, which fades in at the top-left corner when the sidebar is closed.
+        collapsed && 'lg:pl-16',
+      )}
+    >
       <nav aria-label="Breadcrumb" className="hidden min-w-0 items-center gap-1.5 text-sm sm:flex">
         <span className="text-txt-secondary">Study</span>
         <span className="text-txt-tertiary">/</span>

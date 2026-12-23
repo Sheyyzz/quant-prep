@@ -7,7 +7,8 @@ January → July 2027 roadmap up to the day applications open.
 Built with React 19 + TypeScript + Vite, Tailwind CSS, shadcn/ui-style primitives (Radix),
 Recharts and React Router. Design source: [Figma](https://www.figma.com/design/mJRCtxggW2hQz5mVJEVLXb) —
 the current look is “prototype A” on the *Redesign Notion* page: light sidebar, Inter, line icons, grey
-everywhere, blue for actions and what is current, red only for what is late.
+everywhere, blue for actions and what is current, red only for what is late. The sidebar closes with « or
+Ctrl/⌘ + \\; closed, only its logo remains in the top-left corner, fading in on hover — click it to reopen.
 
 ## Features
 
