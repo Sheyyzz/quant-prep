@@ -4,12 +4,15 @@ import { addDays, endOfWeek, format, startOfWeek, subDays } from 'date-fns'
 import {
   ArrowUpDown,
   Calendar as CalendarIcon,
+  CalendarPlus,
   CheckSquare,
   ChevronDown,
   Filter,
   Flag,
   LayoutGrid,
+  Play,
   Plus,
+  Square,
   Target,
   Trash2,
 } from 'lucide-react'
@@ -24,10 +27,11 @@ import { Checkbox } from '@/components/ui/checkbox'
 import { Menu } from '@/components/ui/menu'
 import { useToast } from '@/components/ui/toast-context'
 import { useData, useSubjects } from '@/data/hooks'
+import { useLiveSession } from '@/data/live'
 import { PRIORITIES, PRIORITY_LABEL, type Priority, type Task } from '@/data/types'
-import { fromISODate, todayISO, toISODate, WEEK_OPTS } from '@/lib/dates'
+import { formatMinutes, fromISODate, todayISO, toISODate, WEEK_OPTS } from '@/lib/dates'
 import { isOverdue } from '@/lib/stats'
-import { doneTime } from '@/lib/time'
+import { doneTime, nextFreeSlot, sessionState } from '@/lib/time'
 import { cn, uid } from '@/lib/utils'
 
 type StatusFilter = 'all' | 'today' | 'upcoming' | 'overdue' | 'completed'
@@ -89,6 +93,8 @@ export default function TasksPage() {
   const { tasks } = data
   const open = tasks.filter((t) => !t.done)
   const overdueCount = tasks.filter((t) => isOverdue(t, today)).length
+  // Time spent per task = past part of its linked sessions (re-read on every data change).
+  const spent = useMemo(() => doneTime(data.sessions, new Date()).byTask, [data.sessions])
 
   const filtered = useMemo(() => {
     const base = tasks.filter(
@@ -248,6 +254,7 @@ export default function TasksPage() {
                     key={t.id}
                     task={t}
                     today={today}
+                    spent={spent.get(t.id) ?? 0}
                     onToggle={(v) => toggle(t, v)}
                     onDelete={() => del(t)}
                     onEdit={() => setDialog({ open: true, initial: t })}
@@ -271,21 +278,56 @@ export default function TasksPage() {
 function TaskRow({
   task,
   today,
+  spent,
   onToggle,
   onDelete,
   onEdit,
 }: {
   task: Task
   today: string
+  spent: number
   onToggle: (v: boolean) => void
   onDelete: () => void
   onEdit: () => void
 }) {
+  const { data, upsert, remove } = useData()
   const { get } = useSubjects()
+  const { live, start, stop } = useLiveSession()
+  const toast = useToast()
   const subject = task.subjectId ? get(task.subjectId) : undefined
   const overdue = isOverdue(task, today)
+  const running = live?.taskId === task.id
+  const now = new Date()
+  const next = data.sessions
+    .filter((s) => s.taskId === task.id && sessionState(s, now) === 'planned')
+    .sort((a, b) => (a.date + a.start).localeCompare(b.date + b.start))[0]
+
+  const plan = () => {
+    // Next free slot from now; the length follows what's left of the estimate (30 min – 2 h).
+    const left = task.estimateMin ? task.estimateMin - spent : 60
+    const len = Math.min(120, Math.max(30, Math.round(left / 15) * 15))
+    const slot = nextFreeSlot(data.sessions, now, len)
+    const id = uid('s-')
+    upsert('sessions', { id, ...slot, title: task.title, subjectId: task.subjectId ?? data.subjects[0]?.id ?? '', taskId: task.id })
+    toast({
+      title: 'Session planned',
+      description: `${format(fromISODate(slot.date), 'EEE, MMM d')} · ${slot.start}–${slot.end}`,
+      action: { label: 'Undo', onClick: () => remove('sessions', id) },
+    })
+  }
+  const startNow = () => {
+    const s = start({ title: task.title, subjectId: task.subjectId ?? data.subjects[0]?.id ?? '', taskId: task.id })
+    if (s) toast({ title: 'Session started', description: `${task.title} — press Stop when you finish`, tone: 'info' })
+  }
+
   return (
-    <div className="group flex items-center gap-3 rounded-2xl border border-border bg-white px-4 py-3 transition-shadow hover:shadow-card sm:gap-4 sm:px-5">
+    <div
+      data-task-row={task.id}
+      className={cn(
+        'group flex items-center gap-3 rounded-2xl border border-border bg-white px-4 py-3 transition-shadow hover:shadow-card sm:gap-4 sm:px-5',
+        running && 'border-royal-200 bg-royal-50',
+      )}
+    >
       <Checkbox checked={task.done} onCheckedChange={(v) => onToggle(v === true)} aria-label={`Mark “${task.title}” as ${task.done ? 'not done' : 'done'}`} />
       <button type="button" onClick={onEdit} className="flex min-w-0 flex-1 flex-col items-start gap-1 text-left">
         <span className={cn('w-full truncate text-[15px] font-medium', task.done && 'text-txt-tertiary line-through')}>{task.title}</span>
@@ -298,9 +340,47 @@ function TaskRow({
           <span className={cn('flex items-center gap-1.5', overdue && 'text-danger')}>
             <CalendarIcon className="size-3.5" /> {dueLabel(task, today)}
           </span>
+          {(spent > 0 || task.estimateMin) && (
+            <span
+              className={cn('tabular', task.estimateMin && spent > task.estimateMin && 'text-warning')}
+              title="Time of its past sessions / estimate"
+              data-spent
+            >
+              {formatMinutes(spent)}
+              {task.estimateMin ? ` / ${formatMinutes(task.estimateMin)}` : ' spent'}
+            </span>
+          )}
+          {next && !task.done && (
+            <span className="text-txt-tertiary">
+              Next: {next.date === today ? 'today' : format(fromISODate(next.date), 'EEE d')} {next.start}
+            </span>
+          )}
         </span>
+        {task.estimateMin && !task.done ? (
+          <span className="mt-0.5 block h-1 w-full max-w-[200px] overflow-hidden rounded-full bg-subtle" aria-hidden>
+            <span className="block h-full rounded-full bg-royal" style={{ width: `${Math.min(100, (spent / task.estimateMin) * 100)}%` }} />
+          </span>
+        ) : null}
       </button>
-      <Badge tone={task.done ? 'neutral' : PRIO_TONE[task.priority]} className="hidden sm:inline-flex">
+      {!task.done && (
+        <span className="flex shrink-0 items-center gap-1">
+          {running ? (
+            <Button size="sm" variant="dark" onClick={() => stop(live)} aria-label={`Stop the session for “${task.title}”`}>
+              <Square className="fill-current" /> Stop
+            </Button>
+          ) : (
+            <>
+              <Button size="sm" variant="secondary" className="hidden px-3 sm:inline-flex" onClick={plan} aria-label={`Plan a session for “${task.title}”`}>
+                <CalendarPlus /> Plan
+              </Button>
+              <Button size="sm" variant="secondary" className="px-3" onClick={startNow} aria-label={`Start “${task.title}” now`} title="Start now">
+                <Play /> <span className="hidden md:inline">Start now</span>
+              </Button>
+            </>
+          )}
+        </span>
+      )}
+      <Badge tone={task.done ? 'neutral' : PRIO_TONE[task.priority]} className="hidden xl:inline-flex">
         {PRIORITY_LABEL[task.priority]}
       </Badge>
       <Button variant="ghost" size="iconSm" aria-label={`Delete “${task.title}”`} onClick={onDelete} className="text-txt-secondary hover:text-danger">

@@ -122,3 +122,21 @@ function hhmm(min: number) {
   const m = Math.min(min, 23 * 60 + 59)
   return `${String(Math.floor(m / 60)).padStart(2, '0')}:${String(m % 60).padStart(2, '0')}`
 }
+
+/** "3h", "1h30", "1h 30m", "90m", "90", "1.5h" → minutes. Undefined when empty or invalid. */
+export function parseDuration(input: string): number | undefined {
+  const s = input.trim().toLowerCase().replace(/\s+/g, '')
+  if (!s) return undefined
+  let m: RegExpMatchArray | null
+  if ((m = s.match(/^(\d+(?:[.,]\d+)?)h(?:(\d{1,2})m?)?$/))) return Math.round(parseFloat(m[1].replace(',', '.')) * 60) + (m[2] ? +m[2] : 0) || undefined
+  if ((m = s.match(/^(\d+)(?:m|min)?$/))) return +m[1] || undefined
+  return undefined
+}
+
+/** Minutes → "3h", "1h30", "45m" (compact, for inputs). */
+export function durationInput(min?: number): string {
+  if (!min) return ''
+  const h = Math.floor(min / 60)
+  const m = min % 60
+  return h ? `${h}h${m ? String(m).padStart(2, '0') : ''}` : `${m}m`
+}
