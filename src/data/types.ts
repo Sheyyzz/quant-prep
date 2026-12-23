@@ -1,7 +1,6 @@
 import type { HHmm, ISODate } from '@/lib/dates'
 
 export type Track = 'trader' | 'dev' | 'researcher' | 'cyber'
-export type Priority = 'low' | 'medium' | 'high'
 
 export const TRACKS: Track[] = ['trader', 'dev', 'researcher', 'cyber']
 export const TRACK_LABEL: Record<Track, string> = {
@@ -10,8 +9,6 @@ export const TRACK_LABEL: Record<Track, string> = {
   researcher: 'Researcher',
   cyber: 'Cyber',
 }
-export const PRIORITIES: Priority[] = ['high', 'medium', 'low']
-export const PRIORITY_LABEL: Record<Priority, string> = { high: 'High', medium: 'Medium', low: 'Low' }
 
 export interface Profile {
   name: string
@@ -56,7 +53,6 @@ export interface Task {
   title: string
   subjectId?: string
   dueDate?: ISODate
-  priority: Priority
   done: boolean
   createdAt: string
   completedAt?: string

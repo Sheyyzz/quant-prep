@@ -113,14 +113,14 @@ export function demoData(today = new Date(), profile: Profile = DEFAULT_PROFILE)
 
   const created = subDays(today, 10).toISOString()
   const tasks: Task[] = [
-    { id: 'demo-t1', title: 'Finish Green Book chapter 4 exercises', subjectId: sub(0), dueDate: d(0), priority: 'high', done: false, createdAt: created, estimateMin: 240 },
-    { id: 'demo-t2', title: 'Three Zetamac runs above 40', subjectId: sub(1), dueDate: d(0), priority: 'medium', done: false, createdAt: created },
-    { id: 'demo-t3', title: 'Solve NeetCode "Longest Repeating Character Replacement"', subjectId: sub(2), dueDate: d(-1), priority: 'high', done: false, createdAt: created },
-    { id: 'demo-t4', title: 'Write up the SQLi blind lab', subjectId: sub(5), dueDate: d(-2), priority: 'low', done: false, createdAt: created },
-    { id: 'demo-t5', title: 'Read Natenberg ch. 2 — Contract specs', subjectId: sub(4), dueDate: d(4), priority: 'medium', done: false, createdAt: created, estimateMin: 120 },
-    { id: 'demo-t6', title: 'Implement a lock-free SPSC queue', subjectId: sub(2), dueDate: d(6), priority: 'low', done: false, createdAt: created, estimateMin: 300 },
-    { id: 'demo-t7', title: 'Review bias–variance trade-off', subjectId: sub(3), dueDate: d(4), priority: 'medium', done: false, createdAt: created },
-    { id: 'demo-t8', title: 'Book a mock interview for next week', subjectId: sub(4), dueDate: d(1), priority: 'high', done: false, createdAt: created },
+    { id: 'demo-t1', title: 'Finish Green Book chapter 4 exercises', subjectId: sub(0), dueDate: d(0), done: false, createdAt: created, estimateMin: 240 },
+    { id: 'demo-t2', title: 'Three Zetamac runs above 40', subjectId: sub(1), dueDate: d(0), done: false, createdAt: created },
+    { id: 'demo-t3', title: 'Solve NeetCode "Longest Repeating Character Replacement"', subjectId: sub(2), dueDate: d(-1), done: false, createdAt: created },
+    { id: 'demo-t4', title: 'Write up the SQLi blind lab', subjectId: sub(5), dueDate: d(-2), done: false, createdAt: created },
+    { id: 'demo-t5', title: 'Read Natenberg ch. 2 — Contract specs', subjectId: sub(4), dueDate: d(4), done: false, createdAt: created, estimateMin: 120 },
+    { id: 'demo-t6', title: 'Implement a lock-free SPSC queue', subjectId: sub(2), dueDate: d(6), done: false, createdAt: created, estimateMin: 300 },
+    { id: 'demo-t7', title: 'Review bias–variance trade-off', subjectId: sub(3), dueDate: d(4), done: false, createdAt: created },
+    { id: 'demo-t8', title: 'Book a mock interview for next week', subjectId: sub(4), dueDate: d(1), done: false, createdAt: created },
   ]
   // Completed history
   // [title, subject index]: 0 Probability · 1 Mental math · 2 C++ · 3 Stats/ML · 4 Market making · 5 Cyber
@@ -137,7 +137,6 @@ export function demoData(today = new Date(), profile: Profile = DEFAULT_PROFILE)
       title,
       subjectId: sub(subject),
       dueDate: toISODate(doneDay),
-      priority: (['low', 'medium', 'high'] as const)[i % 3],
       done: true,
       createdAt: subDays(doneDay, 3).toISOString(),
       completedAt: doneDay.toISOString(),
