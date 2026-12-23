@@ -61,7 +61,7 @@ interface Session   { id; title; date: ISODate; start: HHmm; end: HHmm; subjectI
                       taskId?: string;                 // the task it works on
                       skipped?: boolean;               // "Didn't do it": counts 0
                       source?: 'migrated' | 'reading' | 'timer' }
-interface Task      { id; title; subjectId?; dueDate?: ISODate; priority: 'low'|'medium'|'high';
+interface Task      { id; title; subjectId?; dueDate?: ISODate;  // priority was removed; stored values are dropped on load
                       done: boolean; createdAt: string; completedAt?: string; estimateMin?: number }
 interface DrillScore{ id; date: string /* ISO datetime */; score: number; durationSec: number;
                       ops?: string[]; source?: 'builtin' | 'zetamac'; opStats?: { op; count; avgSec }[] }

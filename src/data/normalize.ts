@@ -1,5 +1,5 @@
 import { hhmmFromMinutes, minutesOf } from '@/lib/dates'
-import { SCHEMA_VERSION, type AppData, type AutoProgress, type BookProgress, type LegacyLogEntry, type Milestone, type Session, type Subject } from './types'
+import { SCHEMA_VERSION, type AppData, type AutoProgress, type BookProgress, type LegacyLogEntry, type Milestone, type Session, type Subject, type Task } from './types'
 
 const AUTO = /^(none|zetamac50|zetamac:\d{1,3}|book:[a-z0-9-]+)$/
 
@@ -77,6 +77,14 @@ export function migrateSessions(sessions: Session[], logs: LegacyLogEntry[], sub
   return out.filter((s) => minutesOf(s.end) > minutesOf(s.start))
 }
 
+/** Tasks used to carry a priority; it was removed from the app. */
+function dropPriority(t: Task): Task {
+  if (!('priority' in t)) return t
+  const copy: Task & { priority?: unknown } = { ...t }
+  delete copy.priority
+  return copy
+}
+
 /** Fills collections and fields added after the first release and migrates older schemas. */
 export function normalizeAppData(raw: AppData | (Omit<AppData, 'version'> & { version: number; logs?: LegacyLogEntry[] })): AppData {
   const data = raw as AppData & { logs?: LegacyLogEntry[] }
@@ -87,7 +95,7 @@ export function normalizeAppData(raw: AppData | (Omit<AppData, 'version'> & { ve
     version: SCHEMA_VERSION,
     subjects,
     sessions: migrateSessions(data.sessions ?? [], Array.isArray(logs) ? logs : [], subjects),
-    tasks: data.tasks ?? [],
+    tasks: (data.tasks ?? []).map(dropPriority),
     drills: data.drills ?? [],
     milestones: normalizeMilestones(data.milestones ?? []),
     books: normalizeBooks(data.books),

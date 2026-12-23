@@ -3,7 +3,7 @@ import { Link } from 'react-router-dom'
 import { format } from 'date-fns'
 import { Plus, Check } from 'lucide-react'
 import { useData, useSubjects } from '@/data/hooks'
-import { PRIORITIES, PRIORITY_LABEL, type Priority, type Task } from '@/data/types'
+import type { Task } from '@/data/types'
 import { formatMinutes, formatTimeRange, fromISODate, todayISO } from '@/lib/dates'
 import { countedMinutes, durationInput, parseDuration, plannedMinutes, sessionState } from '@/lib/time'
 import { cn, uid } from '@/lib/utils'
@@ -13,7 +13,6 @@ import { Button } from './ui/button'
 import { Dialog, DialogContent, DialogFooter, DialogHeader } from './ui/dialog'
 import { Input } from './ui/input'
 import { Field } from './ui/label'
-import { Segmented } from './ui/tabs'
 import { useToast } from './ui/toast-context'
 
 export function TaskDialog({
@@ -42,7 +41,6 @@ function TaskForm({ initial, onDone }: { initial?: Partial<Task>; onDone: () => 
   const [title, setTitle] = useState(initial?.title ?? '')
   const [subjectId, setSubjectId] = useState<string | undefined>(initial?.subjectId ?? subjects[0]?.id)
   const [dueDate, setDueDate] = useState(initial?.dueDate ?? todayISO())
-  const [priority, setPriority] = useState<Priority>(initial?.priority ?? 'medium')
   const [estimate, setEstimate] = useState(durationInput(initial?.estimateMin))
   const [error, setError] = useState('')
   const [estimateError, setEstimateError] = useState('')
@@ -57,7 +55,6 @@ function TaskForm({ initial, onDone }: { initial?: Partial<Task>; onDone: () => 
       title: title.trim(),
       subjectId,
       dueDate: dueDate || undefined,
-      priority,
       done: initial?.done ?? false,
       createdAt: initial?.createdAt ?? new Date().toISOString(),
       completedAt: initial?.completedAt,
@@ -98,20 +95,9 @@ function TaskForm({ initial, onDone }: { initial?: Partial<Task>; onDone: () => 
             ))}
           </div>
         </Field>
-        <div className="grid grid-cols-1 gap-3 sm:grid-cols-2">
-          <Field label="Due date" htmlFor="t-due">
-            <Input id="t-due" type="date" value={dueDate} onChange={(e) => setDueDate(e.target.value)} />
-          </Field>
-          <Field label="Priority">
-            <Segmented
-              ariaLabel="Priority"
-              className="h-12 w-full justify-between bg-subtle [&>button]:flex-1"
-              value={priority}
-              onChange={setPriority}
-              options={[...PRIORITIES].reverse().map((p) => ({ value: p, label: PRIORITY_LABEL[p] }))}
-            />
-          </Field>
-        </div>
+        <Field label="Due date" htmlFor="t-due">
+          <Input id="t-due" type="date" value={dueDate} onChange={(e) => setDueDate(e.target.value)} />
+        </Field>
         <Field label="Estimate (optional)" htmlFor="t-estimate" error={estimateError}>
           <Input
             id="t-estimate"

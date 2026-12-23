@@ -5,7 +5,6 @@ import { useData, useSubjects } from '@/data/hooks'
 import type { Session } from '@/data/types'
 import { formatTimeRange, fromISODate, hhmmFromMinutes, isHHmm, isISODate, minutesOf, todayISO } from '@/lib/dates'
 import { uid } from '@/lib/utils'
-import { ConfirmDialog } from './ConfirmDialog'
 import { SubjectChip } from './SubjectChip'
 import { Button } from './ui/button'
 import { Dialog, DialogContent, DialogFooter, DialogHeader } from './ui/dialog'
@@ -60,7 +59,14 @@ function SessionForm({ initial, onDone }: { initial?: SessionDraft; onDone: () =
     if (t.subjectId && subjects.some((s) => s.id === t.subjectId)) setSubjectId(t.subjectId)
   }
   const [errors, setErrors] = useState<Record<string, string>>({})
-  const [confirmDelete, setConfirmDelete] = useState(false)
+  /** No confirmation: one click deletes, Undo in the toast restores it. */
+  const deleteNow = () => {
+    const original = data.sessions.find((x) => x.id === initial?.id)
+    if (!original) return onDone()
+    remove('sessions', original.id)
+    toast({ title: 'Session deleted', description: original.title, tone: 'error', action: { label: 'Undo', onClick: () => upsert('sessions', original) } })
+    onDone()
+  }
 
   const submit = (e: FormEvent) => {
     e.preventDefault()
@@ -159,7 +165,7 @@ function SessionForm({ initial, onDone }: { initial?: SessionDraft; onDone: () =
         )}
         <DialogFooter className={editing ? 'justify-between' : undefined}>
           {editing && (
-            <Button variant="danger" onClick={() => setConfirmDelete(true)} className="mr-auto">
+            <Button variant="danger" onClick={deleteNow} className="mr-auto">
               <Trash2 /> Delete
             </Button>
           )}
@@ -173,18 +179,6 @@ function SessionForm({ initial, onDone }: { initial?: SessionDraft; onDone: () =
           </div>
         </DialogFooter>
       </form>
-      <ConfirmDialog
-        open={confirmDelete}
-        onOpenChange={setConfirmDelete}
-        title="Delete this session?"
-        description={`“${initial?.title ?? ''}” will be removed from your calendar. This can’t be undone.`}
-        confirmLabel="Delete session"
-        onConfirm={() => {
-          if (initial?.id) remove('sessions', initial.id)
-          toast({ title: 'Session deleted', tone: 'error' })
-          onDone()
-        }}
-      />
     </>
   )
 }

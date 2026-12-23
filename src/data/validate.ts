@@ -66,7 +66,6 @@ export function validateAppData(input: unknown): ValidationResult {
       'tasks',
       (t) =>
         isStr(t.title) &&
-        ['low', 'medium', 'high'].includes(t.priority as string) &&
         typeof t.done === 'boolean' &&
         (t.dueDate === undefined || isISODate(t.dueDate)) &&
         (t.estimateMin === undefined || (typeof t.estimateMin === 'number' && t.estimateMin >= 0)),

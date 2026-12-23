@@ -1,6 +1,6 @@
 import { useMemo, useRef, useState, type FormEvent } from 'react'
 import { Link, useSearchParams } from 'react-router-dom'
-import { addDays, endOfWeek, format, startOfWeek, subDays } from 'date-fns'
+import { addDays, differenceInCalendarDays, endOfWeek, format, startOfWeek, subDays } from 'date-fns'
 import {
   ArrowUpDown,
   Calendar as CalendarIcon,
@@ -8,7 +8,6 @@ import {
   CheckSquare,
   ChevronDown,
   Filter,
-  Flag,
   LayoutGrid,
   Play,
   Plus,
@@ -18,7 +17,7 @@ import {
 } from 'lucide-react'
 import { EmptyState } from '@/components/EmptyState'
 import { PageHeader } from '@/components/PageHeader'
-import { SubjectDot } from '@/components/SubjectChip'
+import { SubjectDot, SubjectTag } from '@/components/SubjectChip'
 import { TaskDialog } from '@/components/TaskDialog'
 import { Badge } from '@/components/ui/badge'
 import { Button } from '@/components/ui/button'
@@ -28,14 +27,14 @@ import { Menu } from '@/components/ui/menu'
 import { useToast } from '@/components/ui/toast-context'
 import { useData, useSubjects } from '@/data/hooks'
 import { useLiveSession } from '@/data/live'
-import { PRIORITIES, PRIORITY_LABEL, type Priority, type Task } from '@/data/types'
+import type { Task } from '@/data/types'
 import { formatMinutes, fromISODate, todayISO, toISODate, WEEK_OPTS } from '@/lib/dates'
 import { isOverdue } from '@/lib/stats'
 import { doneTime, nextFreeSlot, sessionState } from '@/lib/time'
 import { cn, uid } from '@/lib/utils'
 
 type StatusFilter = 'all' | 'today' | 'upcoming' | 'overdue' | 'completed'
-type SortKey = 'due' | 'priority' | 'created'
+type SortKey = 'due' | 'created'
 const FILTERS: { value: StatusFilter; label: string }[] = [
   { value: 'all', label: 'All' },
   { value: 'today', label: 'Today' },
@@ -43,8 +42,6 @@ const FILTERS: { value: StatusFilter; label: string }[] = [
   { value: 'overdue', label: 'Overdue' },
   { value: 'completed', label: 'Completed' },
 ]
-const PRIO_RANK: Record<Priority, number> = { high: 0, medium: 1, low: 2 }
-const PRIO_TONE = { high: 'danger', medium: 'warning', low: 'neutral' } as const
 
 function dueLabel(t: Task, today: string) {
   if (!t.dueDate) return 'No due date'
@@ -55,9 +52,8 @@ function dueLabel(t: Task, today: string) {
 
 function sortTasks(list: Task[], key: SortKey) {
   return [...list].sort((a, b) => {
-    if (key === 'priority') return PRIO_RANK[a.priority] - PRIO_RANK[b.priority] || (a.dueDate ?? '9').localeCompare(b.dueDate ?? '9')
     if (key === 'created') return b.createdAt.localeCompare(a.createdAt)
-    return (a.dueDate ?? '9999').localeCompare(b.dueDate ?? '9999') || PRIO_RANK[a.priority] - PRIO_RANK[b.priority]
+    return (a.dueDate ?? '9999').localeCompare(b.dueDate ?? '9999') || a.createdAt.localeCompare(b.createdAt)
   })
 }
 
@@ -69,7 +65,6 @@ export default function TasksPage() {
   const status = (FILTERS.find((f) => f.value === params.get('filter'))?.value ?? 'all') as StatusFilter
   const setStatus = (v: StatusFilter) => setParams(v === 'all' ? {} : { filter: v }, { replace: true })
   const [subjectFilter, setSubjectFilter] = useState<string>('all')
-  const [prioFilter, setPrioFilter] = useState<'all' | Priority>('all')
   const [sort, setSort] = useState<SortKey>('due')
   const [dialog, setDialog] = useState<{ open: boolean; initial?: Partial<Task> }>({ open: false })
   const [showCompleted, setShowCompleted] = useState(() => {
@@ -97,10 +92,7 @@ export default function TasksPage() {
   const spent = useMemo(() => doneTime(data.sessions, new Date()).byTask, [data.sessions])
 
   const filtered = useMemo(() => {
-    const base = tasks.filter(
-      (t) =>
-        (subjectFilter === 'all' || t.subjectId === subjectFilter) && (prioFilter === 'all' || t.priority === prioFilter),
-    )
+    const base = tasks.filter((t) => subjectFilter === 'all' || t.subjectId === subjectFilter)
     const pick: Record<StatusFilter, (t: Task) => boolean> = {
       all: () => true,
       today: (t) => !t.done && t.dueDate === today,
@@ -109,7 +101,7 @@ export default function TasksPage() {
       completed: (t) => t.done,
     }
     return sortTasks(base.filter(pick[status]), sort)
-  }, [tasks, subjectFilter, prioFilter, status, sort, today])
+  }, [tasks, subjectFilter, status, sort, today])
 
   const groups = useMemo(() => {
     if (status !== 'all') return [{ key: status, label: FILTERS.find((f) => f.value === status)!.label, color: '#1F3FD1', items: filtered }]
@@ -179,29 +171,17 @@ export default function TasksPage() {
               }
             />
             <Menu
-              label="Filter by priority"
-              value={prioFilter}
-              onChange={setPrioFilter}
-              options={[{ value: 'all' as const, label: 'Any priority' }, ...PRIORITIES.map((p) => ({ value: p, label: PRIORITY_LABEL[p] }))]}
-              trigger={
-                <>
-                  <ChevronDown /> {prioFilter === 'all' ? 'Any priority' : `${PRIORITY_LABEL[prioFilter]} priority`}
-                </>
-              }
-            />
-            <Menu
               label="Sort tasks"
               align="right"
               value={sort}
               onChange={setSort}
               options={[
                 { value: 'due', label: 'Due date' },
-                { value: 'priority', label: 'Priority' },
                 { value: 'created', label: 'Recently added' },
               ]}
               trigger={
                 <>
-                  <ArrowUpDown /> Sort: {sort === 'due' ? 'Due date' : sort === 'priority' ? 'Priority' : 'Recent'}
+                  <ArrowUpDown /> Sort: {sort === 'due' ? 'Due date' : 'Recent'}
                 </>
               }
             />
@@ -332,14 +312,16 @@ function TaskRow({
       <button type="button" onClick={onEdit} className="flex min-w-0 flex-1 flex-col items-start gap-1 text-left">
         <span className={cn('w-full truncate text-[15px] font-medium', task.done && 'text-txt-tertiary line-through')}>{task.title}</span>
         <span className="flex flex-wrap items-center gap-x-3 gap-y-1 text-xs text-txt-secondary">
-          {subject && (
+          {subject && <SubjectTag subject={subject} />}
+          {overdue && task.dueDate ? (
+            <Badge tone="danger" title={dueLabel(task, today)}>
+              Overdue · {differenceInCalendarDays(fromISODate(today), fromISODate(task.dueDate))}d
+            </Badge>
+          ) : (
             <span className="flex items-center gap-1.5">
-              <SubjectDot color={subject.color} /> {subject.name}
+              <CalendarIcon className="size-3.5" /> {dueLabel(task, today)}
             </span>
           )}
-          <span className={cn('flex items-center gap-1.5', overdue && 'text-danger')}>
-            <CalendarIcon className="size-3.5" /> {dueLabel(task, today)}
-          </span>
           {(spent > 0 || task.estimateMin) && (
             <span
               className={cn('tabular', task.estimateMin && spent > task.estimateMin && 'text-warning')}
@@ -380,9 +362,6 @@ function TaskRow({
           )}
         </span>
       )}
-      <Badge tone={task.done ? 'neutral' : PRIO_TONE[task.priority]} className="hidden xl:inline-flex">
-        {PRIORITY_LABEL[task.priority]}
-      </Badge>
       <Button variant="ghost" size="iconSm" aria-label={`Delete “${task.title}”`} onClick={onDelete} className="text-txt-secondary hover:text-danger">
         <Trash2 />
       </Button>
@@ -397,7 +376,6 @@ function QuickAdd() {
   const [title, setTitle] = useState('')
   const [subjectId, setSubjectId] = useState<string>('')
   const [due, setDue] = useState('')
-  const [priority, setPriority] = useState<Priority>('medium')
   const dateRef = useRef<HTMLInputElement>(null)
 
   const submit = (e: FormEvent) => {
@@ -408,7 +386,6 @@ function QuickAdd() {
       title: title.trim(),
       subjectId: subjectId || undefined,
       dueDate: due || undefined,
-      priority,
       done: false,
       createdAt: new Date().toISOString(),
     })
@@ -458,19 +435,6 @@ function QuickAdd() {
             className="absolute inset-0 cursor-pointer opacity-0"
           />
         </label>
-        <Menu
-          label="Quick add priority"
-          value={priority}
-          onChange={setPriority}
-          align="right"
-          triggerClassName="border border-border bg-white"
-          options={PRIORITIES.map((p) => ({ value: p, label: PRIORITY_LABEL[p] }))}
-          trigger={
-            <>
-              <Flag /> {PRIORITY_LABEL[priority]}
-            </>
-          }
-        />
       </div>
     </form>
   )
