@@ -1,4 +1,4 @@
-import { useEffect, useMemo, useState, type CSSProperties, type DragEvent } from 'react'
+import { useCallback, useEffect, useMemo, useRef, useState, type CSSProperties, type DragEvent, type KeyboardEvent, type PointerEvent as ReactPointerEvent } from 'react'
 import { useSearchParams } from 'react-router-dom'
 import {
   addDays,
@@ -13,7 +13,7 @@ import {
   startOfMonth,
   startOfWeek,
 } from 'date-fns'
-import { CalendarPlus, ChevronLeft, ChevronRight, GripVertical, Plus } from 'lucide-react'
+import { CalendarPlus, ChevronLeft, ChevronRight, GripVertical, Plus, X } from 'lucide-react'
 import { EmptyState } from '@/components/EmptyState'
 import { PageHeader } from '@/components/PageHeader'
 import { SessionDialog, type SessionDraft } from '@/components/SessionDialog'
@@ -25,6 +25,7 @@ import { Card } from '@/components/ui/card'
 import { Segmented } from '@/components/ui/tabs'
 import { useToast } from '@/components/ui/toast-context'
 import { useData, useSubjects } from '@/data/hooks'
+import { useLiveSession } from '@/data/live'
 import type { Session, Task } from '@/data/types'
 import {
   formatMinutes,
@@ -43,6 +44,10 @@ import { cn, pluralize } from '@/lib/utils'
 
 type View = 'month' | 'week'
 const TASK_MIME = 'application/x-quant-prep-task'
+const SESSION_MIME = 'application/x-quant-prep-session'
+/** Pointer gestures in the week grid snap to this many minutes. */
+const SNAP = 15
+const DAY_END = 23 * 60 + 59
 
 const byStart = (a: Session, b: Session) => a.start.localeCompare(b.start)
 
@@ -77,13 +82,16 @@ function onTaskDrag(e: DragEvent, t: Task) {
   e.dataTransfer.effectAllowed = 'copy'
 }
 const acceptsTask = (e: DragEvent) => e.dataTransfer.types.includes(TASK_MIME)
+const acceptsSession = (e: DragEvent) => e.dataTransfer.types.includes(SESSION_MIME)
+const isDeleteKey = (e: KeyboardEvent) => e.key === 'Delete' || e.key === 'Backspace'
 
 export default function CalendarPage() {
-  const { data } = useData()
+  const { data, upsert, remove } = useData()
+  const toast = useToast()
   const now = useNow()
   const [params, setParams] = useSearchParams()
   const paramDate = params.get('date')
-  const [view, setView] = useState<View>(() => (params.get('view') === 'week' ? 'week' : 'month'))
+  const [view, setView] = useState<View>(() => (params.get('view') === 'month' ? 'month' : 'week'))
   const [cursor, setCursor] = useState(() => (paramDate && isISODate(paramDate) ? fromISODate(paramDate) : new Date()))
   const [selected, setSelected] = useState(cursor)
   const [dialog, setDialog] = useState<{ open: boolean; initial?: SessionDraft }>({ open: false })
@@ -130,6 +138,32 @@ export default function CalendarPage() {
   }
   const openNew = (initial: SessionDraft = { date: toISODate(selected) }) => setDialog({ open: true, initial })
   const openEdit = (s: Session) => setDialog({ open: true, initial: s })
+  /** Move or resize: new date and minutes, with Undo. */
+  const reschedule = useCallback(
+    (s: Session, date: string, startMin: number, endMin: number, verb: 'moved' | 'resized' = 'moved') => {
+      const next: Session = { ...s, date, start: hhmmFromMinutes(startMin), end: hhmmFromMinutes(Math.min(endMin, DAY_END)) }
+      if (next.date === s.date && next.start === s.start && next.end === s.end) return
+      upsert('sessions', next)
+      toast({
+        title: `Session ${verb}`,
+        description: `${format(fromISODate(date), 'EEE, MMM d')} · ${formatTimeRange(next.start, next.end)}`,
+        action: { label: 'Undo', onClick: () => upsert('sessions', s) },
+      })
+    },
+    [upsert, toast],
+  )
+  /** No confirmation: deleting is one click and Undo brings it back. */
+  const deleteSession = useCallback(
+    (s: Session) => {
+      remove('sessions', s.id)
+      toast({ title: 'Session deleted', description: s.title, tone: 'error', action: { label: 'Undo', onClick: () => upsert('sessions', s) } })
+    },
+    [remove, upsert, toast],
+  )
+  const moveToDay = (id: string, date: string) => {
+    const s = data.sessions.find((x) => x.id === id)
+    if (s) reschedule(s, date, minutesOf(s.start), minutesOf(s.end))
+  }
   /** Linked session for a task: on `date` (next free hour that day) or at `startMin`. */
   const planTask = (taskId: string, date: string, startMin?: number) => {
     const t = data.tasks.find((x) => x.id === taskId)
@@ -183,7 +217,7 @@ export default function CalendarPage() {
         }
       />
       <p className="-mt-3 text-xs text-txt-tertiary">
-        Anything in the past counts as study time — mark a session “Didn't do it” to leave it out. Drag a task onto a day to plan it.
+        Drag across the week grid to create a session, drag a session to move it, pull its bottom edge to resize it, and press Delete (or ×) to remove it. Anything in the past counts as study time.
       </p>
       <div className="grid min-h-0 flex-1 grid-cols-1 gap-6 xl:grid-cols-[minmax(0,1fr)_320px]">
         {view === 'month' ? (
@@ -196,6 +230,8 @@ export default function CalendarPage() {
             onEdit={openEdit}
             onCreate={(d) => openNew({ date: toISODate(d) })}
             onDropTask={planTask}
+            onDropSession={moveToDay}
+            onDelete={deleteSession}
           />
         ) : (
           <WeekGrid
@@ -203,8 +239,10 @@ export default function CalendarPage() {
             byDate={byDate}
             now={now}
             onEdit={openEdit}
-            onCreate={(date, start) => openNew({ date, start, end: hhmmFromMinutes(minutesOf(start) + 60) })}
+            onCreate={(date, start, end) => openNew({ date, start: hhmmFromMinutes(start), end: hhmmFromMinutes(Math.min(end, DAY_END)) })}
             onDropTask={planTask}
+            onReschedule={reschedule}
+            onDelete={deleteSession}
           />
         )}
         <aside className="flex min-w-0 flex-col gap-6">
@@ -214,6 +252,7 @@ export default function CalendarPage() {
               sessions={byDate.get(toISODate(selected)) ?? []}
               now={now}
               onEdit={openEdit}
+              onDelete={deleteSession}
               onCreate={() => openNew()}
               onPlan={(t) => planTask(t.id, toISODate(selected))}
             />
@@ -257,6 +296,8 @@ function MonthGrid({
   onEdit,
   onCreate,
   onDropTask,
+  onDropSession,
+  onDelete,
 }: {
   cursor: Date
   selected: Date
@@ -266,6 +307,8 @@ function MonthGrid({
   onEdit: (s: Session) => void
   onCreate: (d: Date) => void
   onDropTask: (taskId: string, date: string) => void
+  onDropSession: (sessionId: string, date: string) => void
+  onDelete: (s: Session) => void
 }) {
   const { data } = useData()
   const { get } = useSubjects()
@@ -311,18 +354,20 @@ function MonthGrid({
                 }
               }}
               onDragOver={(e) => {
-                if (!acceptsTask(e)) return
+                if (!acceptsTask(e) && !acceptsSession(e)) return
                 e.preventDefault()
                 setOver(iso)
               }}
               onDragLeave={() => setOver((o) => (o === iso ? null : o))}
               onDrop={(e) => {
-                const id = e.dataTransfer.getData(TASK_MIME)
+                const taskId = e.dataTransfer.getData(TASK_MIME)
+                const sessionId = e.dataTransfer.getData(SESSION_MIME)
                 setOver(null)
-                if (!id) return
+                if (!taskId && !sessionId) return
                 e.preventDefault()
                 onSelect(d)
-                onDropTask(id, iso)
+                if (sessionId) onDropSession(sessionId, iso)
+                else onDropTask(taskId, iso)
               }}
               className={cn(
                 'group flex min-h-[72px] min-w-0 cursor-pointer flex-col gap-1 border-border p-1.5 text-left outline-none transition-colors focus-visible:bg-royal-50 sm:min-h-[104px] sm:p-2',
@@ -353,13 +398,26 @@ function MonthGrid({
                       key={s.id}
                       type="button"
                       data-state={state}
+                      data-session={s.id}
+                      draggable
+                      onDragStart={(e) => {
+                        e.stopPropagation()
+                        e.dataTransfer.setData(SESSION_MIME, s.id)
+                        e.dataTransfer.effectAllowed = 'move'
+                      }}
                       onClick={(e) => {
                         e.stopPropagation()
                         onEdit(s)
                       }}
+                      onKeyDown={(e) => {
+                        if (!isDeleteKey(e)) return
+                        e.preventDefault()
+                        e.stopPropagation()
+                        onDelete(s)
+                      }}
                       title={`${s.title} · ${formatTimeRange(s.start, s.end)}${state === 'skipped' ? ' · skipped' : ''}`}
                       className={cn(
-                        'flex min-w-0 items-center gap-1.5 rounded-full py-0.5 pl-1.5 pr-2 text-left text-xs hover:brightness-95',
+                        'flex min-w-0 cursor-grab items-center gap-1.5 rounded-full py-0.5 pl-1.5 pr-2 text-left text-xs hover:brightness-95 active:cursor-grabbing',
                         state === 'done' ? 'text-white' : 'text-ink',
                         state === 'skipped' && 'text-txt-tertiary line-through',
                       )}
@@ -385,7 +443,7 @@ function MonthGrid({
   )
 }
 
-function SessionCard({ s, now, onEdit }: { s: Session; now: Date; onEdit: (s: Session) => void }) {
+function SessionCard({ s, now, onEdit, onDelete }: { s: Session; now: Date; onEdit: (s: Session) => void; onDelete: (s: Session) => void }) {
   const { data, upsert } = useData()
   const { get } = useSubjects()
   const toast = useToast()
@@ -408,12 +466,21 @@ function SessionCard({ s, now, onEdit }: { s: Session; now: Date; onEdit: (s: Se
     <div
       data-state={state}
       className={cn(
-        'flex flex-col gap-2 rounded-2xl border border-border bg-white p-4 shadow-card',
+        'group relative flex flex-col gap-2 rounded-2xl border border-border bg-white p-4 shadow-card',
         state === 'current' && 'border-royal-200 bg-royal-50',
         state === 'skipped' && 'opacity-70 shadow-none',
       )}
     >
-      <button type="button" onClick={() => onEdit(s)} className="flex flex-col items-start gap-1.5 text-left">
+      <button
+        type="button"
+        aria-label={`Delete “${s.title}”`}
+        title="Delete"
+        onClick={() => onDelete(s)}
+        className="absolute right-2 top-2 grid size-7 place-items-center rounded-full text-txt-tertiary opacity-0 transition-opacity hover:bg-subtle hover:text-danger focus-visible:opacity-100 group-hover:opacity-100"
+      >
+        <X className="size-4" />
+      </button>
+      <button type="button" onClick={() => onEdit(s)} className="flex flex-col items-start gap-1.5 pr-6 text-left">
         <span className={cn('flex items-center gap-2 text-[13px] font-medium', state === 'skipped' && 'text-txt-tertiary line-through')}>
           <SubjectDot color={state === 'skipped' ? '#C9CBD6' : subject.color} />
           {s.title}
@@ -462,6 +529,7 @@ function DayPanel({
   sessions,
   now,
   onEdit,
+  onDelete,
   onCreate,
   onPlan,
 }: {
@@ -469,6 +537,7 @@ function DayPanel({
   sessions: Session[]
   now: Date
   onEdit: (s: Session) => void
+  onDelete: (s: Session) => void
   onCreate: () => void
   onPlan: (t: Task) => void
 }) {
@@ -526,7 +595,7 @@ function DayPanel({
       ) : (
         <div className="flex flex-col gap-3">
           {sessions.map((s) => (
-            <SessionCard key={s.id} s={s} now={now} onEdit={onEdit} />
+            <SessionCard key={s.id} s={s} now={now} onEdit={onEdit} onDelete={onDelete} />
           ))}
         </div>
       )}
@@ -536,6 +605,15 @@ function DayPanel({
 
 const HOUR_H = 52
 
+/** A pointer gesture in the week grid. Minutes are from midnight. */
+type Gesture =
+  | { kind: 'create'; iso: string; anchor: number; current: number; y0: number; moved: boolean }
+  | { kind: 'move'; s: Session; iso: string; start: number; grab: number; x0: number; y0: number; moved: boolean }
+  | { kind: 'resize'; s: Session; end: number; y0: number; moved: boolean }
+
+/** Pixels the pointer must travel before a press becomes a drag. */
+const DRAG_PX = 4
+
 function WeekGrid({
   cursor,
   byDate,
@@ -543,17 +621,27 @@ function WeekGrid({
   onEdit,
   onCreate,
   onDropTask,
+  onReschedule,
+  onDelete,
 }: {
   cursor: Date
   byDate: Map<string, Session[]>
   now: Date
   onEdit: (s: Session) => void
-  onCreate: (date: string, start: string) => void
+  onCreate: (date: string, startMin: number, endMin: number) => void
   onDropTask: (taskId: string, date: string, startMin?: number) => void
+  onReschedule: (s: Session, date: string, startMin: number, endMin: number, verb?: 'moved' | 'resized') => void
+  onDelete: (s: Session) => void
 }) {
   const { data } = useData()
   const { get } = useSubjects()
   const [over, setOver] = useState<string | null>(null)
+  const { live } = useLiveSession()
+  const [gesture, setGesture] = useState<Gesture | null>(null)
+  const gestureRef = useRef<Gesture | null>(null)
+  const bodyRef = useRef<HTMLDivElement>(null)
+  /** The click that ends a drag must not open the editor. */
+  const swallowClick = useRef(false)
   const today = todayISO()
   const days = weekDays(cursor)
   const weekSessions = days.flatMap((d) => byDate.get(toISODate(d)) ?? [])
@@ -562,9 +650,104 @@ function WeekGrid({
   const hours = Array.from({ length: endH - startH }, (_, i) => startH + i)
   const nowMin = now.getHours() * 60 + now.getMinutes()
   const dueByDay = days.map((d) => dueOn(data.tasks, toISODate(d), today))
+  const minMin = startH * 60
+  const maxMin = Math.min(endH * 60, DAY_END)
+
+  const set = (g: Gesture | null) => {
+    gestureRef.current = g
+    setGesture(g)
+  }
+  /** Minute under the pointer, unsnapped. */
+  const rawMinute = useCallback(
+    (clientY: number) => {
+      const top = bodyRef.current?.getBoundingClientRect().top ?? 0
+      return minMin + ((clientY - top) / HOUR_H) * 60
+    },
+    [minMin],
+  )
+  const clamp = useCallback((m: number, lo = minMin, hi = maxMin) => Math.min(hi, Math.max(lo, m)), [minMin, maxMin])
+  const snap = (m: number) => Math.round(m / SNAP) * SNAP
+  const dayAt = (clientX: number) => {
+    for (const col of bodyRef.current?.querySelectorAll<HTMLElement>('[data-day]') ?? []) {
+      const r = col.getBoundingClientRect()
+      if (clientX >= r.left && clientX < r.right) return col.dataset.day ?? null
+    }
+    return null
+  }
+
+  // While a gesture is live, follow the pointer anywhere on the page.
+  const active = gesture !== null
+  useEffect(() => {
+    if (!active) return
+    const onMove = (e: PointerEvent) => {
+      const g = gestureRef.current
+      if (!g) return
+      const moved = g.moved || Math.abs(e.clientY - g.y0) > DRAG_PX || (g.kind === 'move' && Math.abs(e.clientX - g.x0) > DRAG_PX)
+      if (!moved) return
+      const raw = rawMinute(e.clientY)
+      if (g.kind === 'create') set({ ...g, moved, current: clamp(snap(raw)) })
+      else if (g.kind === 'resize') set({ ...g, moved, end: clamp(snap(raw), minutesOf(g.s.start) + SNAP) })
+      else {
+        const len = minutesOf(g.s.end) - minutesOf(g.s.start)
+        set({ ...g, moved, iso: dayAt(e.clientX) ?? g.iso, start: clamp(snap(raw - g.grab), minMin, maxMin - len) })
+      }
+    }
+    const onUp = () => {
+      const g = gestureRef.current
+      set(null)
+      if (!g) return
+      if (g.kind === 'create') {
+        if (!g.moved) return onCreate(g.iso, g.anchor, g.anchor + 60)
+        const from = Math.min(g.anchor, g.current)
+        const to = Math.max(g.anchor, g.current)
+        onCreate(g.iso, from, Math.max(to, from + SNAP))
+        return
+      }
+      if (!g.moved) return // a plain click: the block's onClick opens the editor
+      swallowClick.current = true
+      window.setTimeout(() => (swallowClick.current = false), 0)
+      if (g.kind === 'resize') onReschedule(g.s, g.s.date, minutesOf(g.s.start), g.end, 'resized')
+      else onReschedule(g.s, g.iso, g.start, g.start + minutesOf(g.s.end) - minutesOf(g.s.start))
+    }
+    const onKey = (e: globalThis.KeyboardEvent) => {
+      if (e.key === 'Escape') set(null)
+    }
+    window.addEventListener('pointermove', onMove)
+    window.addEventListener('pointerup', onUp)
+    window.addEventListener('keydown', onKey)
+    return () => {
+      window.removeEventListener('pointermove', onMove)
+      window.removeEventListener('pointerup', onUp)
+      window.removeEventListener('keydown', onKey)
+    }
+  }, [active, rawMinute, clamp, maxMin, minMin, onCreate, onReschedule])
+
+  /** Mouse and pen drag; touch keeps scrolling and taps. */
+  const canDrag = (e: ReactPointerEvent) => e.button === 0 && e.pointerType !== 'touch'
+  const startCreate = (e: ReactPointerEvent, iso: string) => {
+    if (!canDrag(e)) return
+    e.preventDefault()
+    const m = clamp(Math.floor(rawMinute(e.clientY) / SNAP) * SNAP, minMin, maxMin - SNAP)
+    set({ kind: 'create', iso, anchor: m, current: m, y0: e.clientY, moved: false })
+  }
+  const startMove = (e: ReactPointerEvent, s: Session) => {
+    if (!canDrag(e)) return
+    e.preventDefault()
+    e.stopPropagation()
+    set({ kind: 'move', s, iso: s.date, start: minutesOf(s.start), grab: rawMinute(e.clientY) - minutesOf(s.start), x0: e.clientX, y0: e.clientY, moved: false })
+  }
+  const startResize = (e: ReactPointerEvent, s: Session) => {
+    if (!canDrag(e)) return
+    e.preventDefault()
+    e.stopPropagation()
+    set({ kind: 'resize', s, end: minutesOf(s.end), y0: e.clientY, moved: false })
+  }
+
+  const topOf = (min: number) => ((min - minMin) / 60) * HOUR_H
+  const dragged = gesture && gesture.kind !== 'create' && gesture.moved ? gesture.s.id : null
 
   return (
-    <div className="min-w-0 self-start overflow-x-auto rounded-3xl border border-border scrollbar-thin">
+    <div className={cn('min-w-0 self-start overflow-x-auto rounded-3xl border border-border scrollbar-thin', gesture && 'select-none')}>
       <div className="min-w-[760px]">
         <div className="grid grid-cols-[56px_repeat(7,minmax(0,1fr))] border-b border-border">
           <div className="bg-subtle" />
@@ -582,7 +765,7 @@ function WeekGrid({
             </div>
           ))}
         </div>
-        <div className="relative grid grid-cols-[56px_repeat(7,minmax(0,1fr))]">
+        <div ref={bodyRef} className={cn('relative grid grid-cols-[56px_repeat(7,minmax(0,1fr))]', gesture?.kind === 'move' && gesture.moved && 'cursor-grabbing', gesture?.kind === 'resize' && 'cursor-ns-resize')}>
           <div className="bg-subtle">
             {hours.map((h) => (
               <div key={h} className="px-2 pt-1 text-xs text-txt-tertiary" style={{ height: HOUR_H }}>
@@ -602,8 +785,15 @@ function WeekGrid({
               return { s, lane }
             })
             const lanes = Math.max(1, laneEnds.length)
+            const ghost = gesture?.kind === 'move' && gesture.moved && gesture.iso === iso ? gesture : null
+            const draft = gesture?.kind === 'create' && gesture.moved && gesture.iso === iso ? gesture : null
             return (
-              <div key={iso} className={cn('relative border-l border-border', isToday(d) && 'bg-royal-50/60')}>
+              <div
+                key={iso}
+                data-day={iso}
+                onPointerDown={(e) => startCreate(e, iso)}
+                className={cn('relative cursor-crosshair border-l border-border', isToday(d) && 'bg-royal-50/60')}
+              >
                 {hours.map((h) => {
                   const key = `${iso}-${h}`
                   return (
@@ -612,7 +802,8 @@ function WeekGrid({
                       type="button"
                       aria-label={`New session ${format(d, 'EEE MMM d')} at ${h}:00`}
                       data-slot={key}
-                      onClick={() => onCreate(iso, hhmmFromMinutes(h * 60))}
+                      // Mouse presses are handled as a drag on the column; this covers the keyboard.
+                      onClick={(e) => e.detail === 0 && onCreate(iso, h * 60, h * 60 + 60)}
                       onDragOver={(e) => {
                         if (!acceptsTask(e)) return
                         e.preventDefault()
@@ -627,7 +818,8 @@ function WeekGrid({
                         onDropTask(id, iso, h * 60)
                       }}
                       className={cn(
-                        'block w-full border-b border-border transition-colors last:border-b-0 hover:bg-royal-50',
+                        'block w-full cursor-crosshair border-b border-border transition-colors last:border-b-0',
+                        !gesture && 'hover:bg-royal-50',
                         over === key && 'bg-royal-100',
                       )}
                       style={{ height: HOUR_H }}
@@ -637,37 +829,102 @@ function WeekGrid({
                 {placed.map(({ s, lane }) => {
                   const c = get(s.subjectId).color
                   const state = sessionState(s, now)
-                  const top = ((minutesOf(s.start) - startH * 60) / 60) * HOUR_H
-                  const height = Math.max((plannedMinutes(s) / 60) * HOUR_H - 4, 22)
+                  const end = gesture?.kind === 'resize' && gesture.s.id === s.id ? gesture.end : minutesOf(s.end)
+                  const top = topOf(minutesOf(s.start))
+                  const height = Math.max(((end - minutesOf(s.start)) / 60) * HOUR_H - 4, 22)
+                  const locked = live?.id === s.id // the running timer session follows the clock
                   return (
-                    <button
+                    <div
                       key={s.id}
-                      type="button"
-                      data-state={state}
-                      onClick={() => onEdit(s)}
-                      title={`${s.title} · ${formatTimeRange(s.start, s.end)}${state === 'skipped' ? ' · skipped' : ''}`}
-                      className={cn(
-                        'absolute flex flex-col overflow-hidden rounded-lg border-l-[3px] px-2 py-1.5 text-left transition-[filter] hover:brightness-95 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-royal/40',
-                        state === 'done' ? 'text-white' : 'text-ink',
-                        state === 'skipped' && 'text-txt-tertiary',
-                      )}
-                      style={{
-                        top: top + 2,
-                        height,
-                        left: `calc(${(lane / lanes) * 100}% + 4px)`,
-                        width: `calc(${100 / lanes}% - 8px)`,
-                        ...blockStyle(s, state, c, now),
-                      }}
+                      className={cn('group absolute', dragged === s.id && 'opacity-30')}
+                      style={{ top: top + 2, height, left: `calc(${(lane / lanes) * 100}% + 4px)`, width: `calc(${100 / lanes}% - 8px)` }}
                     >
-                      <span className={cn('truncate text-xs font-medium', state === 'skipped' && 'line-through')}>{s.title}</span>
-                      {height > 40 && (
-                        <span className={cn('truncate text-[11px]', state === 'done' ? 'text-white/85' : 'text-txt-secondary')}>
-                          {state === 'skipped' ? 'Skipped' : formatTimeRange(s.start, s.end)}
-                        </span>
+                      <button
+                        type="button"
+                        data-state={state}
+                        data-session={s.id}
+                        onPointerDown={(e) => (locked ? e.stopPropagation() : startMove(e, s))}
+                        onClick={() => !swallowClick.current && onEdit(s)}
+                        onKeyDown={(e) => {
+                          if (!isDeleteKey(e)) return
+                          e.preventDefault()
+                          onDelete(s)
+                        }}
+                        title={`${s.title} · ${formatTimeRange(s.start, hhmmFromMinutes(end))}${state === 'skipped' ? ' · skipped' : ''} — drag to move, Delete to remove`}
+                        className={cn(
+                          'flex size-full flex-col overflow-hidden rounded-lg border-l-[3px] px-2 py-1.5 pr-5 text-left transition-[filter] hover:brightness-95 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-royal/40',
+                          locked ? 'cursor-pointer' : 'cursor-grab',
+                          state === 'done' ? 'text-white' : 'text-ink',
+                          state === 'skipped' && 'text-txt-tertiary',
+                        )}
+                        style={blockStyle(s, state, c, now)}
+                      >
+                        <span className={cn('truncate text-xs font-medium', state === 'skipped' && 'line-through')}>{s.title}</span>
+                        {height > 40 && (
+                          <span className={cn('tabular truncate text-[11px]', state === 'done' ? 'text-white/85' : 'text-txt-secondary')}>
+                            {state === 'skipped' ? 'Skipped' : formatTimeRange(s.start, hhmmFromMinutes(end))}
+                          </span>
+                        )}
+                      </button>
+                      <button
+                        type="button"
+                        aria-label={`Delete “${s.title}”`}
+                        title="Delete"
+                        onPointerDown={(e) => e.stopPropagation()}
+                        onClick={() => onDelete(s)}
+                        className={cn(
+                          'absolute right-0.5 top-0.5 grid size-5 place-items-center rounded-full opacity-0 transition-opacity focus-visible:opacity-100 group-hover:opacity-100',
+                          state === 'done' ? 'text-white hover:bg-white/20' : 'text-txt-secondary hover:bg-white hover:text-danger',
+                          gesture && 'hidden',
+                        )}
+                      >
+                        <X className="size-3.5" />
+                      </button>
+                      {!locked && (
+                        <span
+                          aria-hidden
+                          onPointerDown={(e) => startResize(e, s)}
+                          className="absolute inset-x-2 -bottom-1 h-2.5 cursor-ns-resize rounded-full after:absolute after:inset-x-1/3 after:top-1 after:h-0.5 after:rounded-full after:bg-current after:opacity-0 after:content-[''] group-hover:after:opacity-40"
+                        />
                       )}
-                    </button>
+                    </div>
                   )
                 })}
+                {ghost && (
+                  <div
+                    aria-hidden
+                    className="pointer-events-none absolute inset-x-1 z-20 flex flex-col overflow-hidden rounded-lg border-l-[3px] px-2 py-1.5 shadow-card"
+                    style={{
+                      top: topOf(ghost.start) + 2,
+                      height: Math.max(((minutesOf(ghost.s.end) - minutesOf(ghost.s.start)) / 60) * HOUR_H - 4, 22),
+                      background: `${get(ghost.s.subjectId).color}33`,
+                      borderColor: get(ghost.s.subjectId).color,
+                    }}
+                  >
+                    <span className="truncate text-xs font-medium">{ghost.s.title}</span>
+                    <span className="tabular truncate text-[11px] text-txt-secondary">
+                      {formatTimeRange(hhmmFromMinutes(ghost.start), hhmmFromMinutes(ghost.start + minutesOf(ghost.s.end) - minutesOf(ghost.s.start)))}
+                    </span>
+                  </div>
+                )}
+                {draft && (
+                  <div
+                    aria-hidden
+                    data-draft
+                    className="pointer-events-none absolute inset-x-1 z-20 flex flex-col overflow-hidden rounded-lg border border-dashed border-royal bg-royal-50/90 px-2 py-1.5"
+                    style={{
+                      top: topOf(Math.min(draft.anchor, draft.current)) + 2,
+                      height: Math.max(((Math.max(Math.abs(draft.current - draft.anchor), SNAP)) / 60) * HOUR_H - 4, 14),
+                    }}
+                  >
+                    <span className="tabular truncate text-[11px] font-medium text-royal">
+                      {formatTimeRange(
+                        hhmmFromMinutes(Math.min(draft.anchor, draft.current)),
+                        hhmmFromMinutes(Math.max(Math.max(draft.anchor, draft.current), Math.min(draft.anchor, draft.current) + SNAP)),
+                      )}
+                    </span>
+                  </div>
+                )}
                 {isToday(d) && nowMin >= startH * 60 && nowMin <= endH * 60 && (
                   <div
                     aria-hidden
