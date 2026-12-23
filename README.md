@@ -44,10 +44,30 @@ npm run lint       # ESLint
 1. Push the repository to GitHub.
 2. In Vercel, **Add New → Project** and import the repository.
 3. Settings: **Framework preset** `Vite`, **Build command** `npm run build`, **Output directory** `dist`.
-4. Deploy. `vercel.json` already rewrites every path to `index.html`, so deep links such as
+4. Deploy. `vercel.json` rewrites every path without a file extension to `index.html`, so deep links such as
    `/calendar` or `/tasks?filter=today` work after a refresh.
 
 No environment variables are needed.
+
+## Install as a desktop app
+
+Quant Prep is an installable PWA: it opens in its own window and works offline once loaded.
+
+- **Chrome / Edge (Windows, macOS, Linux, ChromeOS)**: open the deployed site, then click the install
+  icon at the right of the address bar (or menu ⋮ → *Install Quant Prep…* / *Apps → Install this site as an app*).
+- **Safari on macOS (Sonoma+)**: *File → Add to Dock…*.
+- **iPhone / iPad (Safari)**: Share → *Add to Home Screen*. **Android (Chrome)**: menu ⋮ → *Install app*.
+
+How it behaves:
+
+- The service worker precaches the app shell and the pdf.js decoders, so every view opens without a
+  network. Your data was already local (`localStorage` / IndexedDB) and stays the same in the installed app
+  and in the browser tab, as long as it is the same browser profile and site.
+- **Book PDFs are never cached by the service worker** — the Library keeps your copy in IndexedDB only.
+- Updates install themselves: when a new version is deployed, the app reloads once and shows
+  “Updated to the latest version”.
+- `vercel.json` serves `sw.js` and `manifest.webmanifest` with `Cache-Control: max-age=0, must-revalidate`
+  so new versions are picked up right away, and its SPA rewrite skips any path with a file extension.
 
 ## Data & privacy
 
