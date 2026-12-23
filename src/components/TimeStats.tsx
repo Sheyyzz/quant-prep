@@ -3,7 +3,6 @@ import { useData, useSubjects } from '@/data/hooks'
 import { formatMinutes, todayISO, toISODate, WEEK_OPTS } from '@/lib/dates'
 import { doneTime, streak } from '@/lib/time'
 import { cn } from '@/lib/utils'
-import { SubjectDot } from './SubjectChip'
 
 /** Former Journal stats, now derived from calendar sessions. Shown in the Calendar side panel. */
 
@@ -24,18 +23,18 @@ export function TimeSummary({ view, anchor, now }: { view: 'month' | 'week'; anc
   const goalMin = goalH ? Math.round(goalH * 60 * (view === 'week' ? 1 : (endOfMonth(anchor).getDate() / 7))) : 0
   const s = streak(data.sessions, now)
   return (
-    <div className="flex flex-col gap-3 rounded-2xl bg-ink p-4 text-white">
+    <div className="flex flex-col gap-3 rounded-lg bg-subtle p-4 text-ink">
       <div className="flex items-baseline justify-between gap-2">
-        <span className="text-[13px] text-ink-muted">{view === 'week' ? (isSameWeek(anchor, now, WEEK_OPTS) ? 'This week' : `Week of ${format(startOfWeek(anchor, WEEK_OPTS), 'MMM d')}`) : format(anchor, 'MMMM yyyy')}</span>
-        <span className="text-xs text-ink-muted">Streak · {s} {s === 1 ? 'day' : 'days'}</span>
+        <span className="text-[13px] text-txt-secondary">{view === 'week' ? (isSameWeek(anchor, now, WEEK_OPTS) ? 'This week' : `Week of ${format(startOfWeek(anchor, WEEK_OPTS), 'MMM d')}`) : format(anchor, 'MMMM yyyy')}</span>
+        <span className="text-xs text-txt-secondary">Streak · {s} {s === 1 ? 'day' : 'days'}</span>
       </div>
       <p className="tabular text-[28px] font-medium leading-none tracking-[-1px]">
         {formatMinutes(total)}
-        {goalMin ? <span className="text-[15px] font-normal text-ink-muted"> / {Math.round(goalMin / 60)} h</span> : null}
+        {goalMin ? <span className="text-[15px] font-normal text-txt-secondary"> / {Math.round(goalMin / 60)} h</span> : null}
       </p>
       {goalMin > 0 && (
-        <div className="h-1.5 overflow-hidden rounded-full bg-ink-soft" role="progressbar" aria-label="Goal progress" aria-valuenow={Math.round((total / goalMin) * 100)} aria-valuemin={0} aria-valuemax={100}>
-          <div className="h-full rounded-full bg-royal-200" style={{ width: `${Math.min(100, (total / goalMin) * 100)}%` }} />
+        <div className="h-1.5 overflow-hidden rounded-full bg-callout" role="progressbar" aria-label="Goal progress" aria-valuenow={Math.round((total / goalMin) * 100)} aria-valuemin={0} aria-valuemax={100}>
+          <div className="h-full rounded-full bg-royal" style={{ width: `${Math.min(100, (total / goalMin) * 100)}%` }} />
         </div>
       )}
     </div>
@@ -55,21 +54,14 @@ export function SubjectBreakdown({ from, to, now }: { from?: string; to?: string
         <p className="text-[13px] text-txt-secondary">No done time in this range yet.</p>
       ) : (
         <>
-          <div className="flex h-2 gap-0.5 overflow-hidden rounded-full" role="img" aria-label="Share of hours by subject">
-            {rows
-              .filter((r) => r.m)
-              .map((r) => (
-                <div key={r.s.id} style={{ width: `${(r.m / total) * 100}%`, background: r.s.color }} />
-              ))}
-          </div>
           <ul className="flex flex-col gap-2">
             {rows.map((r) => (
-              <li key={r.s.id} className="flex items-center justify-between text-xs">
-                <span className="flex items-center gap-2">
-                  <SubjectDot color={r.s.color} />
-                  {r.s.name}
+              <li key={r.s.id} className="flex items-center gap-3 text-xs">
+                <span className="w-24 truncate">{r.s.name}</span>
+                <span className="h-1.5 flex-1 overflow-hidden rounded-full bg-callout" aria-hidden>
+                  <span className="block h-full rounded-full bg-royal" style={{ width: `${(r.m / Math.max(1, rows[0].m)) * 100}%` }} />
                 </span>
-                <span className="tabular font-medium">{hm(r.m)}</span>
+                <span className="tabular w-12 text-right font-medium">{hm(r.m)}</span>
               </li>
             ))}
           </ul>
@@ -79,7 +71,7 @@ export function SubjectBreakdown({ from, to, now }: { from?: string; to?: string
   )
 }
 
-const LEVELS = ['#F4F5FA', '#DCE3FB', '#B6C4F6', '#8098EE', '#4A68E0', '#1F3FD1']
+const LEVELS = ['#F1F1EF', '#DCE3FB', '#B6C4F6', '#8098EE', '#4A68E0', '#1F3FD1']
 
 export function Heatmap({ now, weeks = 12 }: { now: Date; weeks?: number }) {
   const { data } = useData()

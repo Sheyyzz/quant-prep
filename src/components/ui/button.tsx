@@ -4,22 +4,22 @@ import { cva, type VariantProps } from 'class-variance-authority'
 import { cn } from '@/lib/utils'
 
 const buttonVariants = cva(
-  'inline-flex shrink-0 items-center justify-center gap-2 whitespace-nowrap rounded-full font-medium transition-colors focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-royal/40 focus-visible:ring-offset-2 disabled:pointer-events-none disabled:opacity-50 [&_svg]:pointer-events-none [&_svg]:shrink-0',
+  'inline-flex shrink-0 items-center justify-center gap-1.5 whitespace-nowrap rounded-md font-medium transition-colors focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-royal/40 focus-visible:ring-offset-2 disabled:pointer-events-none disabled:opacity-50 [&_svg]:pointer-events-none [&_svg]:shrink-0',
   {
     variants: {
       variant: {
         primary: 'bg-royal text-white hover:bg-royal-700',
         dark: 'bg-ink text-white hover:bg-ink-soft',
-        secondary: 'border border-border bg-white text-ink hover:bg-subtle',
-        ghost: 'text-ink hover:bg-subtle',
+        secondary: 'border border-border bg-white text-ink hover:bg-hover',
+        ghost: 'text-ink hover:bg-hover',
         danger: 'bg-danger-soft text-danger hover:bg-danger hover:text-white',
         dangerSolid: 'bg-danger text-white hover:bg-danger/90',
       },
       size: {
-        md: 'min-h-11 px-5 text-[15px] [&_svg]:size-[18px]',
-        sm: 'min-h-9 px-4 text-[13px] [&_svg]:size-4',
-        icon: 'size-11 [&_svg]:size-5',
-        iconSm: 'size-9 [&_svg]:size-[18px]',
+        md: 'min-h-9 px-3.5 text-sm [&_svg]:size-4',
+        sm: 'min-h-8 px-3 text-[13px] [&_svg]:size-3.5',
+        icon: 'size-9 [&_svg]:size-[18px]',
+        iconSm: 'size-8 [&_svg]:size-4',
       },
     },
     defaultVariants: { variant: 'primary', size: 'md' },

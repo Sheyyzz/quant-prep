@@ -1,23 +1,24 @@
 import { useEffect, useMemo, useState, type FormEvent, type ReactNode } from 'react'
 import { Link } from 'react-router-dom'
-import { addDays, differenceInCalendarDays, format } from 'date-fns'
-import { ArrowRight, BookOpen, CalendarPlus, Check, CheckSquare, Code2, Play, Plus, Zap } from 'lucide-react'
+import { addDays, differenceInCalendarDays, endOfWeek, format } from 'date-fns'
+import { ArrowRight, BookOpen, Calendar, CalendarPlus, Check, CheckSquare, Clock, Code2, Flame, Play, Plus, Target, Zap } from 'lucide-react'
 import { EmptyState } from '@/components/EmptyState'
+import { Bar, PageHeader, Properties } from '@/components/PageHeader'
 import { SessionDialog, type SessionDraft } from '@/components/SessionDialog'
 import { SubjectTag } from '@/components/SubjectChip'
 import { Badge } from '@/components/ui/badge'
 import { Button } from '@/components/ui/button'
-import { Card } from '@/components/ui/card'
 import { Checkbox } from '@/components/ui/checkbox'
 import { useToast } from '@/components/ui/toast-context'
 import { bookStats, flatProblems, GREEN_BOOK } from '@/data/books'
 import { useData, useSubjects } from '@/data/hooks'
 import { useLiveSession } from '@/data/live'
 import { NEETCODE_TOTAL, type Session, type Task } from '@/data/types'
-import { daysUntil, formatMinutes, fromISODate, todayISO, toISODate } from '@/lib/dates'
+import { daysUntil, formatMinutes, fromISODate, todayISO, toISODate, WEEK_OPTS } from '@/lib/dates'
 import { BOOK_PDF_KEY, getFile } from '@/lib/idb'
 import { neetcodeSolved } from '@/lib/milestones'
-import { countedMinutes, doneTime, sessionDate, sessionState } from '@/lib/time'
+import { thisWeekStartISO } from '@/lib/stats'
+import { countedMinutes, doneTime, sessionDate, sessionState, streak } from '@/lib/time'
 import { cn, pluralize, uid } from '@/lib/utils'
 
 /* ---------- helpers ---------- */
@@ -29,11 +30,6 @@ function useNow(ms = 30_000) {
     return () => window.clearInterval(t)
   }, [ms])
   return now
-}
-
-function greeting(d: Date) {
-  const h = d.getHours()
-  return h < 5 ? 'Good evening' : h < 12 ? 'Good morning' : h < 18 ? 'Good afternoon' : 'Good evening'
 }
 
 /* ---------- page ---------- */
@@ -50,21 +46,38 @@ export default function Dashboard() {
   const todaySessions = data.sessions.filter((s) => s.date === today)
   const dueToday = data.tasks.filter((t) => !t.done && t.dueDate && t.dueDate <= today)
   const days = daysUntil(data.profile.targetDate)
-  const firstName = data.profile.name.trim().split(/\s+/)[0] || 'there'
+  const week = doneTime(data.sessions, now, { from: thisWeekStartISO(now), to: toISODate(endOfWeek(now, WEEK_OPTS)) }).total
+  const goalH = data.profile.weeklyGoalHours
+  const run = streak(data.sessions, now)
 
   return (
     <div className="flex min-w-0 flex-col gap-6">
-      <header className="flex flex-wrap items-center justify-between gap-4">
-        <div className="min-w-0">
-          <h1 className="text-[28px] font-medium leading-[1.15] tracking-[-1px] sm:text-[32px]">
-            {greeting(now)}, {firstName}
-          </h1>
-          <p className="mt-1 text-[13px] text-txt-secondary">
-            {format(now, 'EEEE, MMM d')} · {pluralize(todaySessions.length, 'session')} and {pluralize(dueToday.length, 'task')} today ·{' '}
-            {pluralize(days, 'day')} until applications open
-          </p>
-        </div>
-      </header>
+      <PageHeader title="Dashboard" />
+      <Properties
+        rows={[
+          {
+            icon: Calendar,
+            label: 'Today',
+            value: `${format(now, 'EEEE, MMM d')} · ${pluralize(todaySessions.length, 'session')} · ${pluralize(dueToday.length, 'task')}`,
+          },
+          { icon: Target, label: 'Applications', value: `${pluralize(days, 'day')} left · ${format(fromISODate(data.profile.targetDate), 'MMM d, yyyy')}` },
+          {
+            icon: Clock,
+            label: 'Weekly goal',
+            value: goalH ? (
+              <>
+                <Bar value={week / (goalH * 60)} label="Weekly goal progress" />
+                <span className="tabular">
+                  {formatMinutes(week)} / {goalH} h
+                </span>
+              </>
+            ) : (
+              <span className="tabular">{formatMinutes(week)} this week</span>
+            ),
+          },
+          { icon: Flame, label: 'Streak', value: pluralize(run, 'day') },
+        ]}
+      />
 
       <Shortcuts
         live={live}
@@ -83,7 +96,7 @@ export default function Dashboard() {
 
       <TaskPrompt now={now} />
 
-      <div className="grid grid-cols-1 gap-6 lg:grid-cols-2">
+      <div className="grid grid-cols-1 gap-10 pt-2 lg:grid-cols-[minmax(0,5fr)_minmax(0,6fr)]">
         <ScheduleCard
           sessions={todaySessions}
           now={now}
@@ -101,7 +114,6 @@ export default function Dashboard() {
 /* ---------- shortcuts ---------- */
 
 function Tile({
-  tone,
   icon,
   title,
   children,
@@ -109,7 +121,6 @@ function Tile({
   onClick,
   label,
 }: {
-  tone: 'dark' | 'royal' | 'light'
   icon: ReactNode
   title: string
   children?: ReactNode
@@ -117,31 +128,18 @@ function Tile({
   onClick?: () => void
   label: string
 }) {
-  const cls = cn(
-    'group relative flex min-h-[132px] min-w-0 flex-col gap-3 rounded-3xl p-4 text-left transition-shadow focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-royal/40 focus-visible:ring-offset-2 sm:min-h-[150px] sm:gap-4 sm:rounded-4xl sm:p-6',
-    tone === 'dark' && 'bg-ink text-white hover:shadow-[0_16px_40px_-16px_rgba(18,18,22,0.6)]',
-    tone === 'royal' && 'bg-royal text-white hover:shadow-[0_16px_40px_-16px_rgba(31,63,209,0.6)]',
-    tone === 'light' && 'bg-white text-ink hover:shadow-card',
-  )
+  const cls =
+    'group flex min-w-0 flex-col overflow-hidden rounded-lg border border-border bg-white text-left transition-colors hover:bg-subtle focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-royal/40'
   const body = (
     <>
-      <div className="flex items-start justify-between">
-        <span
-          className={cn(
-            'grid size-10 place-items-center rounded-full [&_svg]:size-5',
-            tone === 'dark' && 'bg-ink-soft text-white',
-            tone === 'royal' && 'bg-white/15 text-white',
-            tone === 'light' && 'bg-royal-50 text-royal',
-          )}
-        >
-          {icon}
+      <span className="grid h-16 place-items-center bg-subtle text-ink transition-colors group-hover:bg-hover [&_svg]:size-6 [&_svg]:stroke-[1.6]">{icon}</span>
+      <span className="flex min-w-0 flex-col gap-0.5 px-3 pb-3 pt-2.5">
+        <span className="flex items-center gap-1 text-sm font-medium">
+          {title}
+          <ArrowRight className="size-3.5 text-txt-tertiary opacity-0 transition-opacity group-hover:opacity-100" />
         </span>
-        <ArrowRight className="size-[22px] transition-transform group-hover:translate-x-0.5" />
-      </div>
-      <div className="min-w-0">
-        <p className="text-[15px] font-medium tracking-[-0.2px] sm:text-lg">{title}</p>
         {children}
-      </div>
+      </span>
     </>
   )
   return to ? (
@@ -173,18 +171,20 @@ function Shortcuts({ live, onStart }: { live?: Session; onStart: () => void }) {
   const pct = stats.total ? Math.round((stats.solved / stats.total) * 100) : 0
   const current = flatProblems(GREEN_BOOK).find((p) => p.id === progress?.currentProblemId)
   const ncSolved = neetcodeSolved(data.neetcode)
-  const muted = 'mt-1 truncate text-xs tracking-[0.1px]'
+  const muted = 'truncate text-xs text-txt-secondary'
 
   return (
-    <div className="grid grid-cols-2 gap-3 sm:gap-4 xl:grid-cols-4 xl:gap-6">
-      <Tile tone="dark" icon={<Zap />} title="Start drill" to="/training?autostart=1" label="Start a mental math drill now">
-        <p className={cn(muted, 'text-ink-muted')}>
+    <section aria-label="Shortcuts" className="flex flex-col gap-2.5">
+      <h2 className="text-xl font-semibold tracking-[-0.3px]">Shortcuts</h2>
+      <div className="grid grid-cols-2 gap-3 xl:grid-cols-4">
+      <Tile icon={<Zap />} title="Start drill" to="/training?autostart=1" label="Start a mental math drill now">
+        <p className={muted}>
           120 s{best ? ` · best ${best}` : ''}
           {last !== undefined ? ` · last ${last}` : ' · first run'}
         </p>
       </Tile>
-      <Tile tone="royal" icon={<BookOpen />} title={hasPdf === false ? 'Load your Green Book' : 'Continue reading'} to="/library" label="Continue reading in the library">
-        <p className={cn(muted, 'text-white/80')}>
+      <Tile icon={<BookOpen />} title={hasPdf === false ? 'Load your Green Book' : 'Continue reading'} to="/library" label="Continue reading in the library">
+        <p className={muted}>
           {hasPdf === false
             ? 'Open the library to load your PDF'
             : current
@@ -192,35 +192,32 @@ function Shortcuts({ live, onStart }: { live?: Session; onStart: () => void }) {
               : 'Green Book · start at chapter 1'}
         </p>
         {hasPdf !== false && (
-          <div className="mt-3 flex items-center gap-3">
-            <span className="h-1.5 flex-1 overflow-hidden rounded-full bg-white/25">
-              <span className="block h-full rounded-full bg-white" style={{ width: `${pct}%` }} />
-            </span>
-            <span className="tabular text-xs">{pct}%</span>
-          </div>
+          <span className="mt-1.5 flex items-center gap-2">
+            <Bar value={pct / 100} className="w-auto flex-1" label="Green Book progress" />
+            <span className="tabular text-xs text-txt-secondary">{pct}%</span>
+          </span>
         )}
       </Tile>
       <Tile
-        tone="light"
         icon={<Play />}
         title={live ? 'Session running' : 'Start a session now'}
         onClick={onStart}
         label={live ? 'A session is running' : 'Start a study session now'}
       >
-        <p className={cn(muted, 'text-txt-secondary')}>{live ? `${live.title} · stop it from the top bar` : 'Timed live, lands in your calendar'}</p>
+        <p className={muted}>{live ? `${live.title} · stop it from the top bar` : 'Timed live, lands in your calendar'}</p>
       </Tile>
       <Tile
-        tone="light"
         icon={<Code2 />}
         title={ncSolved >= NEETCODE_TOTAL ? 'NeetCode 150 done' : 'Next NeetCode problem'}
         to="/neetcode"
         label="Open NeetCode for the next problem"
       >
-        <p className={cn(muted, 'text-txt-secondary')}>
+        <p className={muted}>
           {ncSolved >= NEETCODE_TOTAL ? `All ${NEETCODE_TOTAL} solved · review in NeetCode` : `Problem #${ncSolved + 1} of ${NEETCODE_TOTAL} · ${ncSolved} solved`}
         </p>
       </Tile>
-    </div>
+      </div>
+    </section>
   )
 }
 
@@ -229,7 +226,7 @@ function Shortcuts({ live, onStart }: { live?: Session; onStart: () => void }) {
 function CardTitle({ title, link }: { title: string; link?: { to: string; label: string } }) {
   return (
     <div className="flex items-center justify-between gap-3">
-      <h2 className="text-lg font-medium tracking-[-0.2px]">{title}</h2>
+      <h2 className="text-xl font-semibold tracking-[-0.3px]">{title}</h2>
       {link && (
         <Link to={link.to} className="text-[13px] text-txt-secondary hover:text-ink">
           {link.label}
@@ -273,7 +270,7 @@ function ScheduleCard({
   }
 
   return (
-    <Card className="flex min-w-0 flex-col gap-4">
+    <section className="flex min-w-0 flex-col gap-3">
       <CardTitle title="Today's schedule" link={{ to: '/calendar', label: 'Open calendar' }} />
       {sorted.length === 0 ? (
         <EmptyState
@@ -283,7 +280,7 @@ function ScheduleCard({
           description="Add a session to see it here. Anything in the calendar that is in the past counts as study time."
         />
       ) : (
-        <ul className="flex flex-col gap-3">
+        <ul className="flex flex-col">
           {sorted.map((s) => {
             const subject = get(s.subjectId)
             const state = sessionState(s, now)
@@ -295,20 +292,24 @@ function ScheduleCard({
                 key={s.id}
                 data-state={state}
                 className={cn(
-                  'flex items-center gap-3 rounded-2xl border px-4 py-3',
-                  state === 'current' ? 'border-royal-200 bg-royal-50' : 'border-border bg-white',
+                  'flex items-center gap-3 rounded-md px-2 py-1.5',
+                  state === 'current' ? 'bg-callout' : 'hover:bg-subtle',
                   state === 'skipped' && 'opacity-60',
                 )}
               >
                 <button type="button" onClick={() => onEdit(s)} className="flex min-w-0 flex-1 items-center gap-3 text-left">
-                  <span className="tabular w-11 shrink-0 text-[13px] leading-tight">
-                    <span className={cn('block font-medium', state === 'done' && 'text-txt-secondary')}>{s.start}</span>
-                    <span className="block text-txt-tertiary">{s.end}</span>
-                  </span>
-                  <span className="h-9 w-[3px] shrink-0 rounded-full" style={{ background: subject.color }} aria-hidden />
-                  <span className="min-w-0">
-                    <span className={cn('block truncate text-[15px] font-medium', state === 'skipped' && 'text-txt-tertiary line-through')}>{s.title}</span>
-                    <span className="block truncate text-xs text-txt-secondary">{subject.name}</span>
+                  <span className="tabular w-11 shrink-0 text-[13px] text-txt-secondary">{s.start}</span>
+                  <span className="flex min-w-0 flex-1 items-center gap-2">
+                    <span
+                      className={cn(
+                        'truncate text-[15px]',
+                        state === 'done' && 'text-txt-secondary',
+                        state === 'skipped' && 'text-txt-tertiary line-through',
+                      )}
+                    >
+                      {s.title}
+                    </span>
+                    <SubjectTag subject={subject} className="hidden shrink-0 self-center sm:inline-flex" />
                   </span>
                 </button>
                 {state === 'done' ? (
@@ -340,10 +341,10 @@ function ScheduleCard({
           })}
         </ul>
       )}
-      <button type="button" onClick={onAdd} className="mt-auto flex items-center gap-2 self-start text-[13px] text-txt-secondary hover:text-ink">
+      <button type="button" onClick={onAdd} className="flex items-center gap-2 self-start rounded-md px-2 py-1 text-[13px] text-txt-tertiary hover:bg-hover hover:text-ink">
         <Plus className="size-4" /> Add a session
       </button>
-    </Card>
+    </section>
   )
 }
 
@@ -390,10 +391,8 @@ function TaskPrompt({ now }: { now: Date }) {
   const total = doneTime(data.sessions, now).byTask.get(task.id) ?? 0
 
   return (
-    <Card className="flex flex-wrap items-center gap-x-4 gap-y-3 border border-royal-200 bg-royal-50 py-4 sm:py-4" role="region" aria-label="Task check-in">
-      <span className="grid size-10 shrink-0 place-items-center rounded-full bg-white text-royal">
-        <CheckSquare className="size-5" />
-      </span>
+    <div className="flex flex-wrap items-center gap-x-3 gap-y-3 rounded-md bg-callout px-4 py-3" role="region" aria-label="Task check-in">
+      <CheckSquare className="size-[18px] shrink-0 text-royal" />
       <div className="min-w-0 flex-1">
         <p className="text-[15px] font-medium">Done with “{task.title}”?</p>
         <p className="text-xs text-txt-secondary">
@@ -416,7 +415,7 @@ function TaskPrompt({ now }: { now: Date }) {
           Not yet
         </Button>
       </div>
-    </Card>
+    </div>
   )
 }
 
@@ -426,13 +425,14 @@ const UPCOMING_MAX = 6
 
 function dueBadge(t: Task, today: string): ReactNode {
   if (!t.dueDate) return null
+  const cls = 'tabular w-24 shrink-0 text-right text-[13px]'
   if (t.dueDate < today) {
     const late = differenceInCalendarDays(fromISODate(today), fromISODate(t.dueDate))
-    return <Badge tone="danger">Overdue · {late}d</Badge>
+    return <span className={cn(cls, 'text-danger')}>Overdue · {late}d</span>
   }
-  if (t.dueDate === today) return <Badge tone="accent">Today</Badge>
-  if (t.dueDate === toISODate(addDays(fromISODate(today), 1))) return <Badge tone="neutral">Tomorrow</Badge>
-  return <Badge tone="neutral">{format(fromISODate(t.dueDate), 'EEE d')}</Badge>
+  if (t.dueDate === today) return <span className={cn(cls, 'text-ink')}>Today</span>
+  if (t.dueDate === toISODate(addDays(fromISODate(today), 1))) return <span className={cn(cls, 'text-txt-secondary')}>Tomorrow</span>
+  return <span className={cn(cls, 'text-txt-secondary')}>{format(fromISODate(t.dueDate), 'EEE d')}</span>
 }
 
 function UpcomingTasksCard() {
@@ -466,31 +466,29 @@ function UpcomingTasksCard() {
   }
 
   return (
-    <Card className="flex min-w-0 flex-col gap-4">
+    <section className="flex min-w-0 flex-col gap-3">
       <CardTitle title="Upcoming tasks" link={{ to: '/tasks', label: 'All tasks' }} />
-      <form onSubmit={add} className="flex items-center gap-2 rounded-2xl border border-border bg-subtle px-4 focus-within:border-royal focus-within:bg-white">
+      <form onSubmit={add} className="flex items-center gap-2 rounded-md px-2 hover:bg-subtle focus-within:bg-subtle">
         <Plus className="size-4 text-txt-tertiary" />
         <input
           aria-label="Add a task due today"
           value={title}
           onChange={(e) => setTitle(e.target.value)}
           placeholder="Add a task for today and press Enter"
-          className="h-12 min-w-0 flex-1 bg-transparent text-[15px] placeholder:text-txt-tertiary focus:outline-none"
+          className="h-9 min-w-0 flex-1 bg-transparent text-sm placeholder:text-txt-tertiary focus:outline-none"
         />
       </form>
       {list.length === 0 ? (
         <EmptyState className="flex-1" icon={CheckSquare} title="All clear" description="No open tasks. Add one above or plan the week in Tasks." />
       ) : (
-        <ul className="flex flex-col">
+        <ul className="flex flex-col border-t border-border">
           {list.map((t) => {
             const subject = t.subjectId ? get(t.subjectId) : undefined
             return (
-              <li key={t.id} className="flex items-center gap-3 border-b border-border py-3 last:border-b-0">
+              <li key={t.id} className="flex min-h-10 items-center gap-3 border-b border-border px-2 py-1.5">
                 <Checkbox checked={t.done} onCheckedChange={(v) => toggle(t, v === true)} aria-label={`Mark “${t.title}” as ${t.done ? 'not done' : 'done'}`} />
-                <span className="flex min-w-0 flex-1 flex-col gap-0.5">
-                  <span className={cn('truncate text-[15px]', t.done && 'text-txt-tertiary line-through')}>{t.title}</span>
-                  {subject && <SubjectTag subject={subject} />}
-                </span>
+                <span className={cn('min-w-0 flex-1 truncate text-sm font-medium', t.done && 'font-normal text-txt-tertiary line-through')}>{t.title}</span>
+                {subject && <SubjectTag subject={subject} className="hidden w-28 shrink-0 sm:inline-flex" />}
                 {!t.done && dueBadge(t, today)}
               </li>
             )
@@ -498,10 +496,10 @@ function UpcomingTasksCard() {
         </ul>
       )}
       {more > 0 && (
-        <Link to="/tasks?filter=upcoming" className="mt-auto self-start text-[13px] text-txt-secondary hover:text-ink">
+        <Link to="/tasks?filter=upcoming" className="self-start px-2 text-[13px] text-txt-secondary hover:text-ink">
           +{more} more in Tasks
         </Link>
       )}
-    </Card>
+    </section>
   )
 }

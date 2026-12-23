@@ -11,7 +11,7 @@ export const TabsList = React.forwardRef<
 >(({ className, ...props }, ref) => (
   <TabsPrimitive.List
     ref={ref}
-    className={cn('inline-flex items-center gap-1 rounded-full bg-subtle p-1', className)}
+    className={cn('inline-flex items-center gap-0.5 rounded-md bg-callout p-0.5', className)}
     {...props}
   />
 ))
@@ -24,7 +24,7 @@ export const TabsTrigger = React.forwardRef<
   <TabsPrimitive.Trigger
     ref={ref}
     className={cn(
-      'inline-flex min-h-9 items-center justify-center whitespace-nowrap rounded-full px-4 text-[13px] text-txt-secondary transition-colors hover:text-ink focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-royal/30 data-[state=active]:bg-ink data-[state=active]:text-white',
+      'inline-flex min-h-7 items-center justify-center whitespace-nowrap rounded px-3 text-[13px] text-txt-secondary transition-colors hover:text-ink focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-royal/30 data-[state=active]:bg-white data-[state=active]:text-ink data-[state=active]:shadow-soft',
       className,
     )}
     {...props}
@@ -47,7 +47,7 @@ export function Segmented<T extends string | number>({
   ariaLabel?: string
 }) {
   return (
-    <div role="radiogroup" aria-label={ariaLabel} className={cn('inline-flex items-center gap-1 rounded-full bg-white p-1', className)}>
+    <div role="radiogroup" aria-label={ariaLabel} className={cn('inline-flex items-center gap-0.5 rounded-md bg-callout p-0.5', className)}>
       {options.map((o) => (
         <button
           key={String(o.value)}
@@ -56,8 +56,8 @@ export function Segmented<T extends string | number>({
           aria-checked={value === o.value}
           onClick={() => onChange(o.value)}
           className={cn(
-            'min-h-9 shrink-0 rounded-full px-4 text-[13px] transition-colors focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-royal/30',
-            value === o.value ? 'bg-ink text-white' : 'text-txt-secondary hover:text-ink',
+            'min-h-7 shrink-0 rounded px-3 text-[13px] transition-colors focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-royal/30',
+            value === o.value ? 'bg-white text-ink shadow-soft' : 'text-txt-secondary hover:text-ink',
           )}
         >
           {o.label}

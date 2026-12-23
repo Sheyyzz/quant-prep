@@ -1,13 +1,15 @@
 import { useEffect, useMemo, useRef, useState } from 'react'
-import { Link, useNavigate } from 'react-router-dom'
+import { Link, useLocation, useNavigate } from 'react-router-dom'
 import { format } from 'date-fns'
-import { BookOpen, Calendar, CheckSquare, ChevronDown, Search } from 'lucide-react'
-import mark from '@/assets/mark.svg'
+import { BookOpen, Calendar, CheckSquare, Play, Search } from 'lucide-react'
 import { useData, useSubjects } from '@/data/hooks'
+import { useLiveSession } from '@/data/live'
 import { fromISODate } from '@/lib/dates'
 import { cn, initials } from '@/lib/utils'
 import { LivePill } from '../LivePill'
 import { SubjectDot } from '../SubjectChip'
+import { useToast } from '../ui/toast-context'
+import { NAV } from './nav'
 
 type Result = { key: string; kind: 'Task' | 'Session' | 'Subject'; label: string; sub: string; to: string; color?: string }
 
@@ -65,9 +67,9 @@ function GlobalSearch() {
   }
 
   return (
-    <div ref={ref} className="relative min-w-0 flex-1">
-      <label className="flex h-[52px] items-center gap-2.5 rounded-2xl border border-border bg-white px-4 focus-within:border-royal focus-within:ring-2 focus-within:ring-royal/15">
-        <Search className="size-[18px] shrink-0 text-txt-secondary" />
+    <div ref={ref} className="relative min-w-0 flex-1 sm:max-w-[280px]">
+      <label className="flex h-8 items-center gap-2 rounded-md bg-subtle px-2.5 focus-within:bg-white focus-within:ring-2 focus-within:ring-royal/20">
+        <Search className="size-4 shrink-0 text-txt-tertiary" />
         <span className="sr-only">Search</span>
         <input
           value={q}
@@ -83,12 +85,12 @@ function GlobalSearch() {
             else if (e.key === 'Enter' && results[cursor]) go(results[cursor])
             else if (e.key === 'Escape') setOpen(false)
           }}
-          placeholder="What are you looking for? Tasks, sessions, subjects…"
-          className="min-w-0 flex-1 bg-transparent text-[15px] text-ink placeholder:text-txt-tertiary focus:outline-none"
+          placeholder="Search tasks, sessions, subjects…"
+          className="min-w-0 flex-1 bg-transparent text-sm text-ink placeholder:text-txt-tertiary focus:outline-none"
         />
       </label>
       {open && q.trim() && (
-        <div className="absolute inset-x-0 top-[60px] z-30 overflow-hidden rounded-3xl border border-border bg-white p-2 shadow-card">
+        <div className="absolute right-0 top-10 z-30 w-[min(360px,calc(100vw-2rem))] overflow-hidden rounded-lg bg-white p-1 shadow-card">
           {results.length === 0 ? (
             <p className="px-3 py-4 text-[13px] text-txt-secondary">No results for “{q}”.</p>
           ) : (
@@ -100,7 +102,7 @@ function GlobalSearch() {
                   type="button"
                   onMouseEnter={() => setCursor(i)}
                   onClick={() => go(r)}
-                  className={cn('flex w-full items-center gap-3 rounded-2xl px-3 py-2.5 text-left', i === cursor && 'bg-subtle')}
+                  className={cn('flex w-full items-center gap-3 rounded-md px-2.5 py-2 text-left', i === cursor && 'bg-hover')}
                 >
                   <Icon className="size-4 shrink-0 text-txt-secondary" />
                   <span className="min-w-0 flex-1">
@@ -120,23 +122,44 @@ function GlobalSearch() {
 
 export function Topbar() {
   const { data } = useData()
+  const { pathname } = useLocation()
+  const { live, start } = useLiveSession()
+  const toast = useToast()
+  const page = pathname.startsWith('/settings')
+    ? 'Settings'
+    : (NAV.find((n) => (n.to === '/' ? pathname === '/' : pathname.startsWith(n.to)))?.label ?? 'Quant Prep')
+
+  const startNow = () => {
+    const s = start({ title: 'Study session', subjectId: data.subjects[0]?.id ?? '' })
+    if (s) toast({ title: 'Session started', description: 'It lands in your calendar — press Stop when you finish', tone: 'info' })
+  }
 
   return (
-    <header className="flex items-center gap-3 lg:[html[data-reader-focus]_&]:hidden">
-      <Link to="/" aria-label="Quant Prep home" className="shrink-0 lg:hidden">
-        <img src={mark} width={40} height={40} alt="" />
-      </Link>
+    <header className="sticky top-0 z-30 flex min-h-12 items-center gap-2 border-b border-transparent bg-white/95 px-4 py-2 backdrop-blur sm:gap-3 lg:[html[data-reader-focus]_&]:hidden">
+      <nav aria-label="Breadcrumb" className="hidden min-w-0 items-center gap-1.5 text-sm sm:flex">
+        <span className="text-txt-secondary">Study</span>
+        <span className="text-txt-tertiary">/</span>
+        <span className="truncate text-ink">{page}</span>
+      </nav>
+      <div className="hidden flex-1 sm:block" />
       <GlobalSearch />
-      <LivePill />
+      {live ? (
+        <LivePill />
+      ) : (
+        <button
+          type="button"
+          onClick={startNow}
+          className="flex h-8 shrink-0 items-center gap-1.5 rounded-md border border-border px-2.5 text-sm font-medium text-ink hover:bg-hover"
+        >
+          <Play className="size-3.5" /> <span className="hidden sm:inline">Start session</span>
+        </button>
+      )}
       <Link
         to="/settings"
         aria-label="Profile & settings"
-        className="flex shrink-0 items-center gap-2 rounded-full border border-border bg-white py-1 pl-1 pr-3 transition-colors hover:bg-subtle"
+        className="grid size-8 shrink-0 place-items-center rounded-md bg-callout text-xs font-medium text-ink hover:bg-hover"
       >
-        <span className="grid size-11 place-items-center rounded-full border-2 border-white bg-royal-50 text-[13px] font-medium text-royal">
-          {initials(data.profile.name)}
-        </span>
-        <ChevronDown className="size-[18px] text-ink" />
+        {initials(data.profile.name)}
       </Link>
     </header>
   )

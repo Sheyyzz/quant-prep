@@ -21,7 +21,6 @@ import { SubjectDot, SubjectTag } from '@/components/SubjectChip'
 import { TaskDialog } from '@/components/TaskDialog'
 import { Badge } from '@/components/ui/badge'
 import { Button } from '@/components/ui/button'
-import { Card } from '@/components/ui/card'
 import { Checkbox } from '@/components/ui/checkbox'
 import { Menu } from '@/components/ui/menu'
 import { useToast } from '@/components/ui/toast-context'
@@ -106,7 +105,7 @@ export default function TasksPage() {
   const groups = useMemo(() => {
     if (status !== 'all') return [{ key: status, label: FILTERS.find((f) => f.value === status)!.label, color: '#1F3FD1', items: filtered }]
     return [
-      { key: 'overdue', label: 'Overdue', color: '#E5484D', items: filtered.filter((t) => isOverdue(t, today)) },
+      { key: 'overdue', label: 'Overdue', color: '#D44C47', items: filtered.filter((t) => isOverdue(t, today)) },
       { key: 'today', label: 'Today', color: '#1F3FD1', items: filtered.filter((t) => !t.done && t.dueDate === today) },
       { key: 'upcoming', label: 'Upcoming', color: '#A2A5B5', items: filtered.filter((t) => !t.done && (!t.dueDate || t.dueDate > today)) },
       { key: 'completed', label: 'Completed', color: '#16A34A', items: filtered.filter((t) => t.done) },
@@ -129,7 +128,7 @@ export default function TasksPage() {
 
   return (
     <div className="grid flex-1 grid-cols-1 gap-6 xl:grid-cols-[minmax(0,1fr)_340px]">
-      <Card className="flex min-w-0 flex-col gap-5">
+      <div className="flex min-w-0 flex-col gap-5">
         <PageHeader
           title="Tasks"
           subtitle={`${open.length} open · ${tasks.length - open.length} completed · ${overdueCount} overdue`}
@@ -141,7 +140,7 @@ export default function TasksPage() {
         />
         <QuickAdd />
         <div className="flex flex-wrap items-center justify-between gap-2">
-          <div role="tablist" aria-label="Status" className="flex max-w-full items-center gap-1 overflow-x-auto rounded-full bg-subtle p-1 scrollbar-thin">
+          <div role="tablist" aria-label="Status" className="flex max-w-full items-center gap-4 overflow-x-auto scrollbar-thin">
             {FILTERS.map((f) => (
               <button
                 key={f.value}
@@ -150,8 +149,8 @@ export default function TasksPage() {
                 aria-selected={status === f.value}
                 onClick={() => setStatus(f.value)}
                 className={cn(
-                  'min-h-9 shrink-0 rounded-full px-4 text-[13px] transition-colors',
-                  status === f.value ? 'bg-ink text-white' : 'text-txt-secondary hover:text-ink',
+                  'shrink-0 border-b-2 pb-1 text-sm font-medium transition-colors',
+                  status === f.value ? 'border-ink text-ink' : 'border-transparent text-txt-tertiary hover:text-ink',
                 )}
               >
                 {f.label}
@@ -210,7 +209,7 @@ export default function TasksPage() {
               const collapsible = g.key === 'completed' && status === 'all'
               const folded = collapsible && !showCompleted
               return (
-              <section key={g.key} aria-label={g.label} className="flex flex-col gap-2">
+              <section key={g.key} aria-label={g.label} className="flex flex-col">
                 {collapsible ? (
                   <button
                     type="button"
@@ -223,9 +222,8 @@ export default function TasksPage() {
                     <span className="text-[13px] font-normal text-txt-tertiary">({g.items.length})</span>
                   </button>
                 ) : (
-                  <h2 className="flex items-center gap-2 text-[15px] font-medium">
-                    <span className="size-2 rounded-full" style={{ background: g.color }} />
-                    {g.label}
+                  <h2 className="flex items-center gap-2 border-b border-border px-2 pb-1.5 text-sm font-medium">
+                    <span className={cn(g.key === 'overdue' && 'text-danger')}>{g.label}</span>
                     <span className="text-[13px] font-normal text-txt-tertiary">{g.items.length}</span>
                   </h2>
                 )}
@@ -245,7 +243,7 @@ export default function TasksPage() {
             })}
           </div>
         )}
-      </Card>
+      </div>
       <aside className="flex min-w-0 flex-col gap-6">
         <WeekProgress />
         <FocusCard />
@@ -304,13 +302,13 @@ function TaskRow({
     <div
       data-task-row={task.id}
       className={cn(
-        'group flex items-center gap-3 rounded-2xl border border-border bg-white px-4 py-3 transition-shadow hover:shadow-card sm:gap-4 sm:px-5',
-        running && 'border-royal-200 bg-royal-50',
+        'group flex items-center gap-3 border-b border-border px-2 py-2 transition-colors hover:bg-subtle sm:gap-4',
+        running && 'bg-royal-50',
       )}
     >
       <Checkbox checked={task.done} onCheckedChange={(v) => onToggle(v === true)} aria-label={`Mark “${task.title}” as ${task.done ? 'not done' : 'done'}`} />
       <button type="button" onClick={onEdit} className="flex min-w-0 flex-1 flex-col items-start gap-1 text-left">
-        <span className={cn('w-full truncate text-[15px] font-medium', task.done && 'text-txt-tertiary line-through')}>{task.title}</span>
+        <span className={cn('w-full truncate text-sm font-medium', task.done && 'text-txt-tertiary line-through')}>{task.title}</span>
         <span className="flex flex-wrap items-center gap-x-3 gap-y-1 text-xs text-txt-secondary">
           {subject && <SubjectTag subject={subject} />}
           {overdue && task.dueDate ? (
@@ -477,8 +475,8 @@ function WeekProgress() {
     .filter((r) => r.total > 0)
 
   return (
-    <Card className="flex flex-col gap-4">
-      <h2 className="text-lg font-medium tracking-[-0.2px]">This week</h2>
+    <section className="flex flex-col gap-4 rounded-lg bg-subtle p-5">
+      <h2 className="text-[15px] font-semibold">This week</h2>
       <div className="flex items-center gap-5">
         <Donut pct={pct} />
         <div>
@@ -496,21 +494,19 @@ function WeekProgress() {
           {rows.map(({ s, total, done }) => (
             <li key={s.id} className="flex flex-col gap-1.5">
               <div className="flex items-center justify-between text-xs">
-                <span className="flex items-center gap-2">
-                  <SubjectDot color={s.color} /> {s.name}
-                </span>
+                <span>{s.name}</span>
                 <span className="tabular text-txt-secondary">
                   {done}/{total}
                 </span>
               </div>
-              <div className="h-1.5 overflow-hidden rounded-full" style={{ background: `${s.color}22` }} role="progressbar" aria-label={s.name} aria-valuenow={done} aria-valuemax={total}>
-                <div className="h-full rounded-full transition-[width] duration-500" style={{ width: `${(done / total) * 100}%`, background: s.color }} />
+              <div className="h-1.5 overflow-hidden rounded-full bg-callout" role="progressbar" aria-label={s.name} aria-valuenow={done} aria-valuemax={total}>
+                <div className="h-full rounded-full bg-royal transition-[width] duration-500" style={{ width: `${(done / total) * 100}%` }} />
               </div>
             </li>
           ))}
         </ul>
       )}
-    </Card>
+    </section>
   )
 }
 
@@ -522,10 +518,11 @@ function FocusCard() {
   const weakest = [...subjects].sort((a, b) => (mins.get(a.id) ?? 0) - (mins.get(b.id) ?? 0))[0]
   if (!weakest) return null
   return (
-    <div className="flex flex-col gap-3 rounded-4xl bg-ink p-6 text-white">
-      <Target className="size-[22px]" />
-      <h2 className="text-lg font-medium tracking-[-0.2px]">Focus suggestion</h2>
-      <p className="text-xs leading-relaxed text-ink-muted">
+    <div className="flex flex-col gap-2 rounded-md bg-callout p-4">
+      <h2 className="flex items-center gap-2 text-sm font-semibold">
+        <Target className="size-4 text-royal" /> Focus suggestion
+      </h2>
+      <p className="text-[13px] leading-relaxed text-txt-secondary">
         {weakest.name} is your least practiced subject this month ({Math.round((mins.get(weakest.id) ?? 0) / 60)} h). Block 2 × 45 min
         before Sunday.
       </p>

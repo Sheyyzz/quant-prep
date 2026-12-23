@@ -5,9 +5,9 @@
 ```
 quant-prep/
 ├── docs/ARCHITECTURE.md        ← this file
-├── index.html                  ← Jost font, meta viewport
+├── index.html                  ← Inter font, meta viewport
 ├── vercel.json                 ← SPA rewrites (React Router)
-├── tailwind.config.ts          ← theme: lavender canvas, ink, royal blue
+├── tailwind.config.ts          ← theme: Notion-style greys, ink, royal blue (prototype A)
 ├── src/
 │   ├── main.tsx                ← BrowserRouter + DataProvider
 │   ├── App.tsx                 ← routes
@@ -66,7 +66,8 @@ interface Session   { id; title; date: ISODate; start: HHmm; end: HHmm; subjectI
 interface Task      { id; title; subjectId?; dueDate?: ISODate;  // priority was removed; stored values are dropped on load
                       done: boolean; createdAt: string; completedAt?: string; estimateMin?: number }
 interface DrillScore{ id; date: string /* ISO datetime */; score: number; durationSec: number;
-                      ops?: string[]; source?: 'builtin' | 'zetamac'; opStats?: { op; count; avgSec }[] }
+                      ops?: string[]; source?: 'builtin' | 'zetamac'; opStats?: { op; count; avgSec }[];
+                      answers?: { text; answer; op; ms; mistake? }[] }  // built-in runs: every answer, for review
 interface Milestone { id; title; description?; month: 'yyyy-MM'; tracks: Track[] /* [] = all */;
                       order: number; done: boolean; doneAt?: string; targetDate?: ISODate;
                       autoProgress?: 'none' | `zetamac:${number}` | `neetcode:${number}` | `book:${string}` }

@@ -10,13 +10,13 @@ export const Checkbox = React.forwardRef<
   <CheckboxPrimitive.Root
     ref={ref}
     className={cn(
-      'peer grid size-5 shrink-0 place-items-center rounded-md border border-[#C9CCDA] bg-white transition-colors focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-royal/30 disabled:cursor-not-allowed disabled:opacity-50 data-[state=checked]:border-royal data-[state=checked]:bg-royal data-[state=checked]:text-white',
+      'peer grid size-4 shrink-0 place-items-center rounded-[3px] border-[1.5px] border-[#a5a29c] bg-white transition-colors focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-royal/30 disabled:cursor-not-allowed disabled:opacity-50 data-[state=checked]:border-royal data-[state=checked]:bg-royal data-[state=checked]:text-white',
       className,
     )}
     {...props}
   >
     <CheckboxPrimitive.Indicator>
-      <Check className="size-3.5" strokeWidth={3} />
+      <Check className="size-3" strokeWidth={3.5} />
     </CheckboxPrimitive.Indicator>
   </CheckboxPrimitive.Root>
 ))

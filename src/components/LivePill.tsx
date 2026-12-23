@@ -38,15 +38,15 @@ export function LivePill() {
   if (!live) return null
   const elapsed = countedMinutes(live, now)
   return (
-    <div className="flex shrink-0 items-center gap-2 rounded-full bg-ink py-1 pl-3 pr-1 text-white" role="status" aria-label="Session in progress">
+    <div className="flex shrink-0 items-center gap-2 rounded-md border border-border bg-white py-0.5 pl-2.5 pr-0.5 text-ink" role="status" aria-label="Session in progress">
       <span className="relative flex size-2.5">
-        <span className="absolute inline-flex size-full animate-ping rounded-full bg-success opacity-70" />
-        <span className="relative inline-flex size-2.5 rounded-full bg-success" />
+        <span className="absolute inline-flex size-full animate-ping rounded-full bg-royal opacity-60" />
+        <span className="relative inline-flex size-2.5 rounded-full bg-royal" />
       </span>
       <Link to={`/calendar?date=${live.date}`} className="hidden max-w-[180px] truncate text-[13px] font-medium sm:block">
         {live.title}
       </Link>
-      <span className="tabular text-[13px] text-ink-muted">{elapsed < 1 ? 'just started' : formatMinutes(elapsed)}</span>
+      <span className="tabular text-[13px] text-txt-secondary">{elapsed < 1 ? 'just started' : formatMinutes(elapsed)}</span>
       <button
         type="button"
         onClick={() => {
@@ -57,7 +57,7 @@ export function LivePill() {
               : { title: 'Session stopped', description: `${live.title} · ${formatMinutes(elapsed)} in your calendar` },
           )
         }}
-        className="flex h-8 items-center gap-1.5 rounded-full bg-white/10 px-3 text-[13px] hover:bg-white/20"
+        className="flex h-7 items-center gap-1.5 rounded bg-callout px-2.5 text-[13px] font-medium hover:bg-hover"
       >
         <Square className="size-3 fill-current" /> Stop
       </button>

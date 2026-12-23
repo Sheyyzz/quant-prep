@@ -177,7 +177,7 @@ export default function LibraryPage() {
         {!focus && !fullscreen && (
           <div className={cn('flex flex-wrap items-center justify-between gap-3 px-1', ready && 'short:hidden')}>
             <div className="flex min-w-0 items-baseline gap-3">
-              <h1 className="text-2xl font-medium tracking-[-0.5px]">Library</h1>
+              <h1 className="text-2xl font-bold tracking-[-0.5px]">Library</h1>
               <p className="truncate text-[13px] text-txt-secondary">
                 {book.title} · {book.author}
               </p>
@@ -396,7 +396,7 @@ function PositionHeader({
               </button>
             ))}
           {current && (
-            <div role="radiogroup" aria-label={`Status of ${current.title}`} className="ml-auto flex items-center gap-1 rounded-full bg-subtle p-1">
+            <div role="radiogroup" aria-label={`Status of ${current.title}`} className="ml-auto flex items-center gap-0.5 rounded-md bg-callout p-0.5">
               {STATUSES.map((s) => (
                 <button
                   key={s}
@@ -404,7 +404,7 @@ function PositionHeader({
                   role="radio"
                   aria-checked={st === s}
                   onClick={() => onStatus(current.id, s)}
-                  className={cn('min-h-7 rounded-full px-3 text-xs transition-colors', st === s ? 'bg-ink text-white' : 'text-txt-secondary hover:text-ink')}
+                  className={cn('min-h-7 rounded px-3 text-xs transition-colors', st === s ? 'bg-white text-ink shadow-soft' : 'text-txt-secondary hover:text-ink')}
                 >
                   {STATUS_LABEL[s]}
                 </button>
