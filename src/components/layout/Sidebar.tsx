@@ -1,6 +1,6 @@
 import { useEffect } from 'react'
 import { NavLink } from 'react-router-dom'
-import { ChevronsLeft, Settings2 } from 'lucide-react'
+import { ChevronsLeft, ChevronsRight, Settings2 } from 'lucide-react'
 import { useData } from '@/data/hooks'
 import { cn } from '@/lib/utils'
 import { NAV } from './nav'
@@ -31,6 +31,9 @@ function useToggleShortcut(toggle: () => void) {
 const item =
   'flex min-h-8 items-center gap-2.5 rounded-md px-2.5 text-sm font-medium text-txt-secondary transition-colors hover:bg-hover focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-royal/30 [&_svg]:size-4 [&_svg]:shrink-0 [&_svg]:text-[#91918e]'
 const active = 'bg-hover text-ink [&_svg]:text-ink'
+const railItem =
+  'grid size-9 shrink-0 place-items-center rounded-md text-[#91918e] transition-colors hover:bg-hover hover:text-ink focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-royal/30 [&_svg]:size-[18px]'
+const railActive = 'bg-hover text-ink'
 
 /** Desktop sidebar (≥1024px): light, labelled page list (Notion-style, prototype A). */
 export function Sidebar() {
@@ -41,18 +44,31 @@ export function Sidebar() {
 
   if (collapsed)
     return (
-      // Closed: only the logo remains, invisible until the pointer reaches the corner, then it fades in.
-      <button
-        type="button"
-        onClick={() => setCollapsed(false)}
-        aria-label="Open sidebar"
-        title="Open sidebar (Ctrl + \)"
-        className="fixed left-0 top-0 z-40 hidden size-14 place-items-center opacity-0 transition-opacity duration-300 ease-out hover:opacity-100 focus-visible:opacity-100 focus-visible:outline-none lg:grid lg:[html[data-reader-focus]_&]:hidden"
+      // Closed: a rail of the tab icons along the left edge, invisible until the pointer reaches it,
+      // then it fades in. Icons navigate directly; the top button reopens the full sidebar.
+      <nav
+        aria-label="Main"
+        className="group/rail fixed inset-y-0 left-0 z-40 hidden w-14 flex-col items-center gap-1 border-r border-transparent bg-transparent py-3 opacity-0 transition-[opacity,background-color,border-color] duration-300 ease-out hover:border-border hover:bg-subtle hover:opacity-100 focus-within:border-border focus-within:bg-subtle focus-within:opacity-100 lg:flex lg:[html[data-reader-focus]_&]:hidden"
       >
-        <span className="grid size-9 place-items-center rounded-md transition-colors hover:bg-hover">
-          <LogoMark />
-        </span>
-      </button>
+        <button
+          type="button"
+          onClick={() => setCollapsed(false)}
+          aria-label="Open sidebar"
+          title="Open sidebar (Ctrl + \)"
+          className={cn(railItem, 'mb-3 text-txt-tertiary')}
+        >
+          <ChevronsRight />
+        </button>
+        {NAV.map(({ to, label, icon: Icon }) => (
+          <NavLink key={to} to={to} end={to === '/'} title={label} aria-label={label} className={({ isActive }) => cn(railItem, isActive && railActive)}>
+            <Icon strokeWidth={2} />
+          </NavLink>
+        ))}
+        <div className="flex-1" />
+        <NavLink to="/settings" title="Settings" aria-label="Settings" className={({ isActive }) => cn(railItem, isActive && railActive)}>
+          <Settings2 strokeWidth={2} />
+        </NavLink>
+      </nav>
     )
 
   return (
