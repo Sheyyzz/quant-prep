@@ -6,7 +6,6 @@ import { EmptyState } from '@/components/EmptyState'
 import { PageHeader } from '@/components/PageHeader'
 import { Badge } from '@/components/ui/badge'
 import { Button } from '@/components/ui/button'
-import { Card } from '@/components/ui/card'
 import { Checkbox } from '@/components/ui/checkbox'
 import { Dialog, DialogContent, DialogFooter, DialogHeader } from '@/components/ui/dialog'
 import { Input, Select, Textarea } from '@/components/ui/input'
@@ -103,7 +102,7 @@ export default function RoadmapPage() {
 
   return (
     <div className="grid flex-1 grid-cols-1 gap-6 xl:grid-cols-[minmax(0,1fr)_320px]">
-      <Card className="flex min-w-0 flex-col gap-5">
+      <div className="flex min-w-0 flex-col gap-5">
         <PageHeader
           title="Roadmap"
           subtitle={`${span} · ${done} of ${visible.length} milestones done`}
@@ -123,8 +122,8 @@ export default function RoadmapPage() {
           }
         />
         {editing && (
-          <div className="flex flex-wrap items-center justify-between gap-2 rounded-2xl bg-royal-50 p-3 pl-4">
-            <p className="text-[13px] text-royal">Edit mode — add, edit, reorder or delete milestones.</p>
+          <div className="flex flex-wrap items-center justify-between gap-2 rounded-md bg-callout p-3 pl-4">
+            <p className="text-[13px] text-ink">Edit mode — add, edit, reorder or delete milestones.</p>
             <div className="flex flex-wrap gap-2">
               <Button size="sm" variant="ghost" className="text-danger hover:bg-danger-soft" onClick={() => setConfirmReset(true)}>
                 <RotateCcw /> Reset to default roadmap
@@ -178,7 +177,7 @@ export default function RoadmapPage() {
                     {monthLabel(month)}
                     {inProgress && <Badge>In progress</Badge>}
                   </h2>
-                  <div className="flex flex-col gap-2">
+                  <div className="flex flex-col border-t border-border">
                     {items.map((m) => {
                       const idx = monthAll.findIndex((x) => x.id === m.id)
                       return (
@@ -202,11 +201,11 @@ export default function RoadmapPage() {
             })}
           </ol>
         )}
-      </Card>
+      </div>
       <aside className="flex min-w-0 flex-col gap-6">
         <Countdown target={data.profile.targetDate} />
-        <Card className="flex flex-col gap-4">
-          <h2 className="text-lg font-medium tracking-[-0.2px]">{TRACK_LABEL[track === 'all' ? data.profile.track : track]} track focus</h2>
+        <section className="flex flex-col gap-4 rounded-lg bg-subtle p-5">
+          <h2 className="text-[15px] font-semibold">{TRACK_LABEL[track === 'all' ? data.profile.track : track]} track focus</h2>
           {FOCUS[track === 'all' ? data.profile.track : track].map((f) => (
             <div key={f.label}>
               <p className="text-xs text-txt-secondary">{f.label}</p>
@@ -216,7 +215,7 @@ export default function RoadmapPage() {
           <Button variant="secondary" onClick={() => setDialog({ open: true })}>
             <Plus /> Add custom milestone
           </Button>
-        </Card>
+        </section>
       </aside>
       <MilestoneDialog
         open={dialog.open}
@@ -279,18 +278,18 @@ function MilestoneRow({
   return (
     <div
       className={cn(
-        'flex items-center gap-3 rounded-2xl border px-4 py-3.5 transition-colors sm:gap-4 sm:px-5',
-        m.done ? 'border-royal-200 bg-royal-50' : 'border-border bg-white',
+        'flex items-center gap-3 border-b border-border px-2 py-2 transition-colors hover:bg-subtle sm:gap-4',
+        m.done && 'text-txt-secondary',
       )}
     >
       <Checkbox checked={m.done} onCheckedChange={(v) => onToggle(v === true)} aria-label={`Mark “${m.title}” as ${m.done ? 'not done' : 'done'}`} />
       <div className="min-w-0 flex-1">
-        <p className="text-[15px] font-medium">{m.title}</p>
+        <p className={cn('text-sm font-medium', m.done && 'text-txt-tertiary line-through')}>{m.title}</p>
         {m.description && <p className="text-xs text-txt-secondary">{m.description}</p>}
         {auto && !m.done && (
           <div className="mt-2 flex items-center gap-2" title={AUTO_LABEL[m.autoProgress ?? 'none']}>
             <Zap className="size-3.5 shrink-0 text-royal" aria-hidden />
-            <div className="h-1.5 w-full max-w-[200px] overflow-hidden rounded-full bg-royal-50">
+            <div className="h-1.5 w-full max-w-[200px] overflow-hidden rounded-full bg-callout">
               <div className="h-full rounded-full bg-royal" style={{ width: `${auto.ratio * 100}%` }} />
             </div>
             <span className="tabular whitespace-nowrap text-xs text-txt-secondary">{auto.label}</span>
@@ -333,22 +332,23 @@ function Countdown({ target }: { target: string }) {
   const hours = Math.floor((total % 1440) / 60)
   const mins = total % 60
   return (
-    <div className="flex flex-col gap-4 rounded-4xl bg-ink p-6 text-white">
-      <Flag className="size-[22px]" />
-      <h2 className="text-2xl font-medium tracking-[-0.5px]">Applications open</h2>
+    <div className="flex flex-col gap-3 rounded-lg border border-border p-5">
+      <h2 className="flex items-center gap-2 text-[15px] font-semibold">
+        <Flag className="size-4" /> Applications open
+      </h2>
       <div className="grid grid-cols-3 gap-2" role="timer" aria-label={`${days} days, ${hours} hours, ${mins} minutes left`}>
         {[
           [days, 'days'],
           [hours, 'hours'],
           [mins, 'min'],
         ].map(([v, l]) => (
-          <div key={l} className="rounded-2xl bg-ink-soft py-3 text-center">
-            <p className="tabular text-[28px] font-medium leading-none">{String(v).padStart(2, '0')}</p>
-            <p className="mt-1.5 text-xs text-ink-muted">{l}</p>
+          <div key={l} className="rounded-md bg-subtle py-3 text-center">
+            <p className="tabular text-[28px] font-semibold leading-none">{String(v).padStart(2, '0')}</p>
+            <p className="mt-1.5 text-xs text-txt-secondary">{l}</p>
           </div>
         ))}
       </div>
-      <p className="text-xs text-ink-muted">Target: {format(fromISODate(target), 'MMMM d, yyyy')} · summer internships</p>
+      <p className="text-xs text-txt-secondary">Target: {format(fromISODate(target), 'MMMM d, yyyy')} · summer internships</p>
     </div>
   )
 }

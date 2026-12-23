@@ -2,10 +2,10 @@ import * as React from 'react'
 import { cn } from '@/lib/utils'
 
 export const fieldBase =
-  'w-full rounded-2xl border border-border bg-subtle px-4 text-[15px] text-ink placeholder:text-txt-tertiary transition-colors focus:border-royal focus:bg-white focus:outline-none focus:ring-2 focus:ring-royal/15 disabled:opacity-60 aria-[invalid=true]:border-danger'
+  'w-full rounded-md border border-border bg-white px-3 text-sm text-ink placeholder:text-txt-tertiary transition-colors focus:border-royal focus:bg-white focus:outline-none focus:ring-2 focus:ring-royal/15 disabled:opacity-60 aria-[invalid=true]:border-danger'
 
 export const Input = React.forwardRef<HTMLInputElement, React.InputHTMLAttributes<HTMLInputElement>>(
-  ({ className, ...props }, ref) => <input ref={ref} className={cn(fieldBase, 'h-12', className)} {...props} />,
+  ({ className, ...props }, ref) => <input ref={ref} className={cn(fieldBase, 'h-9', className)} {...props} />,
 )
 Input.displayName = 'Input'
 
@@ -19,13 +19,13 @@ Textarea.displayName = 'Textarea'
 export const Select = React.forwardRef<HTMLSelectElement, React.SelectHTMLAttributes<HTMLSelectElement>>(
   ({ className, children, ...props }, ref) => (
     <div className="relative">
-      <select ref={ref} className={cn(fieldBase, 'h-12 appearance-none pr-10', className)} {...props}>
+      <select ref={ref} className={cn(fieldBase, 'h-9 appearance-none pr-9', className)} {...props}>
         {children}
       </select>
       <svg
         aria-hidden
         viewBox="0 0 24 24"
-        className="pointer-events-none absolute right-4 top-1/2 size-[18px] -translate-y-1/2 text-txt-secondary"
+        className="pointer-events-none absolute right-3 top-1/2 size-4 -translate-y-1/2 text-txt-secondary"
         fill="none"
         stroke="currentColor"
         strokeWidth={2}

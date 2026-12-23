@@ -6,11 +6,11 @@ import { Topbar } from './Topbar'
 
 export function AppShell() {
   return (
-    <div className="flex min-h-dvh gap-6 p-3 pb-24 sm:p-6 sm:pb-24 lg:pb-6">
+    <div className="flex min-h-dvh bg-white">
       <Sidebar />
-      <div className="flex min-w-0 flex-1 flex-col gap-6 lg:[html[data-reader-focus]_&]:gap-0">
+      <div className="flex min-w-0 flex-1 flex-col">
         <Topbar />
-        <main className="flex min-w-0 flex-1 flex-col">
+        <main className="mx-auto flex w-full min-w-0 max-w-[1280px] flex-1 flex-col px-4 pb-24 pt-6 sm:px-8 lg:px-14 lg:pb-12 lg:pt-8 lg:[html[data-reader-focus]_&]:max-w-none lg:[html[data-reader-focus]_&]:p-4">
           <Outlet />
         </main>
       </div>

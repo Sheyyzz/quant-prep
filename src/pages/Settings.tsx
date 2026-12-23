@@ -16,15 +16,13 @@ import { TRACK_LABEL, TRACKS, type AppData, type Profile, type Subject } from '@
 import { validateAppData } from '@/data/validate'
 import { isISODate } from '@/lib/dates'
 import { cn, initials, uid } from '@/lib/utils'
+import { PageHeader } from '@/components/PageHeader'
 
 export default function SettingsPage() {
   const { data } = useData()
   return (
     <div className="flex flex-col gap-6">
-      <div>
-        <h1 className="text-[28px] font-medium leading-[1.15] tracking-[-1px] sm:text-[32px]">Settings</h1>
-        <p className="mt-1 text-[13px] text-txt-secondary">Profile, subjects and your data</p>
-      </div>
+      <PageHeader title="Settings" subtitle="Profile, subjects and your data" />
       <div className="grid grid-cols-1 gap-6 xl:grid-cols-2">
         <div className="flex min-w-0 flex-col gap-6">
           {/* Remount when the stored profile changes (e.g. after an import). */}

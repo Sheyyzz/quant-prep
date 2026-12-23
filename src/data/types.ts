@@ -81,6 +81,19 @@ export interface DrillScore {
   source?: DrillSource
   /** Per-operation breakdown (built-in runs only). */
   opStats?: { op: string; count: number; avgSec: number }[]
+  /** Every correct answer of the run, in order (built-in runs only), to review it afterwards. */
+  answers?: DrillAnswer[]
+}
+
+export interface DrillAnswer {
+  /** The problem as shown, e.g. "56 ÷ 7" */
+  text: string
+  answer: number
+  op: string
+  /** Time from the problem appearing to the correct answer, in ms */
+  ms: number
+  /** A wrong full-length answer was typed before the right one */
+  mistake?: boolean
 }
 
 export type DrillSource = 'builtin' | 'zetamac'

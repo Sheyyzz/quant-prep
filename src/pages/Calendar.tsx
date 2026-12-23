@@ -21,7 +21,6 @@ import { SubjectDot } from '@/components/SubjectChip'
 import { Heatmap, SubjectBreakdown, TimeSummary } from '@/components/TimeStats'
 import { Badge } from '@/components/ui/badge'
 import { Button } from '@/components/ui/button'
-import { Card } from '@/components/ui/card'
 import { Segmented } from '@/components/ui/tabs'
 import { useToast } from '@/components/ui/toast-context'
 import { useData, useSubjects } from '@/data/hooks'
@@ -61,15 +60,19 @@ function useNow(ms = 60_000) {
 }
 
 /** Past = solid, future = tinted, current = filled up to now, skipped = muted. */
-function blockStyle(s: Session, state: SessionState, color: string, now: Date): CSSProperties {
-  if (state === 'skipped') return { background: '#F1F2F6', borderColor: '#C9CBD6' }
-  if (state === 'done') return { background: color, borderColor: color }
+/**
+ * Prototype A: neutral blocks — past = grey, future = white with a grey edge, current = blue
+ * (filled up to now), skipped = faded. The subject shows in the text, not as a colour.
+ */
+function blockStyle(s: Session, state: SessionState, _color: string, now: Date): CSSProperties {
+  if (state === 'skipped') return { background: '#F7F7F5', borderColor: '#E9E9E7', boxShadow: 'inset 0 0 0 1px #E9E9E7' }
+  if (state === 'done') return { background: '#F1F1EF', borderColor: '#C7C6C1' }
   if (state === 'current') {
     const start = sessionDate(s.date, s.start).getTime()
     const pct = Math.round(((now.getTime() - start) / (plannedMinutes(s) * 60000 || 1)) * 100)
-    return { background: `linear-gradient(to bottom, ${color}66 ${pct}%, ${color}1F ${pct}%)`, borderColor: color }
+    return { background: `linear-gradient(to bottom, #DCE3FB ${pct}%, #EEF1FD ${pct}%)`, borderColor: '#1F3FD1' }
   }
-  return { background: `${color}1F`, borderColor: color }
+  return { background: '#FFFFFF', borderColor: '#C7C6C1', boxShadow: 'inset 0 0 0 1px #E9E9E7' }
 }
 
 /** Open tasks due on a given day, plus overdue ones on today. */
@@ -185,7 +188,7 @@ export default function CalendarPage() {
   )
 
   return (
-    <Card className="flex flex-1 flex-col gap-6">
+    <div className="flex flex-1 flex-col gap-6">
       <PageHeader
         title="Calendar"
         subtitle={subtitle}
@@ -261,13 +264,11 @@ export default function CalendarPage() {
         </aside>
       </div>
       <SessionDialog open={dialog.open} initial={dialog.initial} onOpenChange={(open) => setDialog((d) => ({ ...d, open }))} />
-    </Card>
+    </div>
   )
 }
 
 function TaskChip({ task, compact }: { task: Task; compact?: boolean }) {
-  const { get } = useSubjects()
-  const c = get(task.subjectId).color
   return (
     <span
       draggable
@@ -276,10 +277,9 @@ function TaskChip({ task, compact }: { task: Task; compact?: boolean }) {
       title={`Due: ${task.title} — drag onto a day or hour to plan it`}
       data-task-chip={task.id}
       className={cn(
-        'flex min-w-0 cursor-grab items-center gap-1 rounded-full border border-dashed bg-white text-left text-ink active:cursor-grabbing',
+        'flex min-w-0 cursor-grab items-center gap-1 rounded border border-dashed border-[#C7C6C1] bg-white text-left text-ink active:cursor-grabbing',
         compact ? 'py-0 pl-1 pr-1.5 text-[11px]' : 'py-0.5 pl-1 pr-2 text-xs',
       )}
-      style={{ borderColor: c }}
     >
       <GripVertical className="size-3 shrink-0 text-txt-tertiary" />
       <span className="truncate">{task.title}</span>
@@ -391,7 +391,6 @@ function MonthGrid({
                   <TaskChip key={t.id} task={t} compact />
                 ))}
                 {list.slice(0, shown).map((s) => {
-                  const c = get(s.subjectId).color
                   const state = sessionState(s, now)
                   return (
                     <button
@@ -417,13 +416,13 @@ function MonthGrid({
                       }}
                       title={`${s.title} · ${formatTimeRange(s.start, s.end)}${state === 'skipped' ? ' · skipped' : ''}`}
                       className={cn(
-                        'flex min-w-0 cursor-grab items-center gap-1.5 rounded-full py-0.5 pl-1.5 pr-2 text-left text-xs hover:brightness-95 active:cursor-grabbing',
-                        state === 'done' ? 'text-white' : 'text-ink',
+                        'flex min-w-0 cursor-grab items-center gap-1.5 rounded py-0.5 pl-1.5 pr-2 text-left text-xs hover:brightness-95 active:cursor-grabbing',
+                        'text-ink',
                         state === 'skipped' && 'text-txt-tertiary line-through',
                       )}
-                      style={state === 'done' ? { background: c } : state === 'skipped' ? { background: '#F1F2F6' } : { background: `${c}1F` }}
+                      style={state === 'done' ? { background: '#F1F1EF' } : state === 'skipped' ? { background: '#F7F7F5' } : state === 'current' ? { background: '#EEF1FD' } : { background: '#FFFFFF', boxShadow: 'inset 0 0 0 1px #E9E9E7' }}
                     >
-                      <span className="h-3 w-[3px] shrink-0 rounded-full" style={{ background: state === 'done' ? '#fff' : state === 'skipped' ? '#C9CBD6' : c }} />
+                      <span className="h-3 w-[3px] shrink-0 rounded-full" style={{ background: state === 'current' ? '#1F3FD1' : '#C7C6C1' }} />
                       <span className="truncate">{s.title}</span>
                     </button>
                   )
@@ -854,14 +853,14 @@ function WeekGrid({
                         className={cn(
                           'flex size-full flex-col overflow-hidden rounded-lg border-l-[3px] px-2 py-1.5 pr-5 text-left transition-[filter] hover:brightness-95 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-royal/40',
                           locked ? 'cursor-pointer' : 'cursor-grab',
-                          state === 'done' ? 'text-white' : 'text-ink',
+                          'text-ink',
                           state === 'skipped' && 'text-txt-tertiary',
                         )}
                         style={blockStyle(s, state, c, now)}
                       >
                         <span className={cn('truncate text-xs font-medium', state === 'skipped' && 'line-through')}>{s.title}</span>
                         {height > 40 && (
-                          <span className={cn('tabular truncate text-[11px]', state === 'done' ? 'text-white/85' : 'text-txt-secondary')}>
+                          <span className={cn('tabular truncate text-[11px]', 'text-txt-secondary')}>
                             {state === 'skipped' ? 'Skipped' : formatTimeRange(s.start, hhmmFromMinutes(end))}
                           </span>
                         )}
@@ -874,7 +873,7 @@ function WeekGrid({
                         onClick={() => onDelete(s)}
                         className={cn(
                           'absolute right-0.5 top-0.5 grid size-5 place-items-center rounded-full opacity-0 transition-opacity focus-visible:opacity-100 group-hover:opacity-100',
-                          state === 'done' ? 'text-white hover:bg-white/20' : 'text-txt-secondary hover:bg-white hover:text-danger',
+                          'text-txt-secondary hover:bg-white hover:text-danger',
                           gesture && 'hidden',
                         )}
                       >
@@ -897,8 +896,8 @@ function WeekGrid({
                     style={{
                       top: topOf(ghost.start) + 2,
                       height: Math.max(((minutesOf(ghost.s.end) - minutesOf(ghost.s.start)) / 60) * HOUR_H - 4, 22),
-                      background: `${get(ghost.s.subjectId).color}33`,
-                      borderColor: get(ghost.s.subjectId).color,
+                      background: '#EEF1FD',
+                      borderColor: '#1F3FD1',
                     }}
                   >
                     <span className="truncate text-xs font-medium">{ghost.s.title}</span>

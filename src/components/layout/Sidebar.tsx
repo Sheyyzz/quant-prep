@@ -1,51 +1,49 @@
 import { NavLink } from 'react-router-dom'
 import { Settings2 } from 'lucide-react'
-import mark from '@/assets/mark.svg'
+import { useData } from '@/data/hooks'
 import { cn } from '@/lib/utils'
 import { NAV } from './nav'
 
 const item =
-  'grid size-12 shrink-0 place-items-center rounded-full text-[#8D8FA0] transition-colors hover:bg-ink-soft hover:text-white focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-white/40 [&_svg]:size-[22px] short:size-10 short:[&_svg]:size-5'
-const active = 'bg-white text-ink hover:bg-white hover:text-ink'
+  'flex min-h-8 items-center gap-2.5 rounded-md px-2.5 text-sm font-medium text-txt-secondary transition-colors hover:bg-hover focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-royal/30 [&_svg]:size-4 [&_svg]:shrink-0 [&_svg]:text-[#91918e]'
+const active = 'bg-hover text-ink [&_svg]:text-ink'
 
-/** Desktop left rail (≥1024px). */
+/** Desktop sidebar (≥1024px): light, labelled page list (Notion-style, prototype A). */
 export function Sidebar() {
+  const { data } = useData()
+  const first = data.profile.name.trim().split(/\s+/)[0]
   return (
-    <aside className="sticky top-6 hidden h-[calc(100dvh-48px)] w-[88px] shrink-0 flex-col items-center overflow-y-auto overflow-x-hidden rounded-4xl bg-ink px-5 py-6 [scrollbar-width:none] lg:flex short:w-[72px] short:px-4 short:py-4 [&::-webkit-scrollbar]:hidden">
-      <NavLink to="/" aria-label="Quant Prep home" className="shrink-0">
-        <img src={mark} width={40} height={40} alt="" className="short:size-8" />
+    <aside className="sticky top-0 hidden h-dvh w-60 shrink-0 flex-col gap-0.5 overflow-y-auto border-r border-border bg-subtle px-2 py-3 lg:flex lg:[html[data-reader-focus]_&]:hidden">
+      <NavLink to="/" className="mb-3 flex min-h-8 items-center gap-2 rounded-md px-2.5 hover:bg-hover" aria-label="Quant Prep home">
+        <span aria-hidden className="grid size-[22px] shrink-0 place-items-center rounded bg-royal text-xs font-semibold text-white">
+          Q
+        </span>
+        <span className="truncate text-sm font-medium text-ink">{first ? `${first}'s Quant Prep` : 'Quant Prep'}</span>
       </NavLink>
-      <nav aria-label="Main" className="flex flex-col items-center gap-4 pt-10 short:gap-2 short:pt-6">
+      <p className="px-2.5 pb-1 pt-2 text-xs text-txt-tertiary">Study</p>
+      <nav aria-label="Main" className="flex flex-col gap-0.5">
         {NAV.map(({ to, label, icon: Icon }) => (
-          <NavLink
-            key={to}
-            to={to}
-            end={to === '/'}
-            title={label}
-            aria-label={label}
-            className={({ isActive }) => cn(item, isActive && active)}
-          >
+          <NavLink key={to} to={to} end={to === '/'} className={({ isActive }) => cn(item, isActive && active)}>
             <Icon strokeWidth={2} />
+            {label}
           </NavLink>
         ))}
       </nav>
       <div className="min-h-4 flex-1" />
-      <div className="flex flex-col items-center gap-4 short:gap-2">
-        <NavLink to="/settings" title="Settings" aria-label="Settings" className={({ isActive }) => cn(item, isActive && active)}>
-          <Settings2 strokeWidth={2} />
-        </NavLink>
-        {/* Sign out comes back with cloud sync; in local mode there is no account to leave. */}
-      </div>
+      <NavLink to="/settings" className={({ isActive }) => cn(item, isActive && active)}>
+        <Settings2 strokeWidth={2} />
+        Settings
+      </NavLink>
     </aside>
   )
 }
 
-/** Narrow screens: floating dark pill nav (Components page “Mobile nav”). */
+/** Narrow screens: bottom tab bar. */
 export function MobileNav() {
   return (
     <nav
       aria-label="Main"
-      className="fixed inset-x-3 bottom-3 z-40 flex items-center justify-between gap-1 rounded-full bg-ink p-2 shadow-[0_12px_32px_-8px_rgba(18,18,22,0.4)] lg:hidden"
+      className="fixed inset-x-0 bottom-0 z-40 flex items-center justify-between gap-1 border-t border-border bg-white/95 px-2 pb-[max(0.5rem,env(safe-area-inset-bottom))] pt-2 backdrop-blur lg:hidden"
     >
       {[...NAV, { to: '/settings', label: 'Settings', icon: Settings2 }].map(({ to, label, icon: Icon }) => (
         <NavLink
@@ -55,8 +53,8 @@ export function MobileNav() {
           aria-label={label}
           className={({ isActive }) =>
             cn(
-              'grid size-10 place-items-center rounded-full text-[#8D8FA0] transition-colors sm:size-11 [&_svg]:size-5',
-              isActive ? 'bg-white text-ink' : 'hover:text-white',
+              'grid size-10 place-items-center rounded-md transition-colors [&_svg]:size-5',
+              isActive ? 'bg-hover text-ink' : 'text-txt-tertiary hover:text-ink',
             )
           }
         >

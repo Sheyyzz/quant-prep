@@ -21,19 +21,19 @@ export function StatCard({
   const body = (
     <>
       <div className="flex items-center justify-between gap-2">
-        <span className="truncate text-[15px]">{label}</span>
-        {to && <ArrowRight className="size-[22px] shrink-0 transition-transform group-hover:translate-x-0.5" />}
+        <span className="truncate text-[13px] text-txt-secondary">{label}</span>
+        {to && <ArrowRight className="size-4 shrink-0 text-txt-tertiary transition-transform group-hover:translate-x-0.5" />}
       </div>
       <div className="flex items-baseline gap-2">
-        <span className="tabular text-[40px] font-medium leading-[1.15] tracking-[-1px]">{value}</span>
-        {caption && <span className={cn('truncate text-xs tracking-[0.1px]', dark ? 'text-ink-muted' : 'text-txt-secondary')}>{caption}</span>}
+        <span className="tabular text-[28px] font-semibold leading-tight tracking-[-0.5px]">{value}</span>
+        {caption && <span className={cn('truncate text-xs tracking-[0.1px]', 'text-txt-secondary')}>{caption}</span>}
       </div>
     </>
   )
   const cls = cn(
-    'group flex min-h-[128px] min-w-0 flex-col justify-between gap-4 rounded-3xl p-5 transition-shadow',
-    dark ? 'bg-ink text-white' : 'border border-border bg-white text-ink shadow-card',
-    to && 'hover:shadow-[0_16px_40px_-12px_rgba(31,64,209,0.3)]',
+    'group flex min-h-[96px] min-w-0 flex-col justify-between gap-3 rounded-lg border border-border p-4 transition-colors',
+    dark ? 'bg-subtle text-ink' : 'bg-white text-ink',
+    to && 'hover:bg-subtle',
     className,
   )
   return to ? (

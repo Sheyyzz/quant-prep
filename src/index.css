@@ -4,27 +4,27 @@
 
 @layer base {
   :root {
-    /* shadcn tokens mapped to the Figma foundations */
-    --background: 230 33% 94%; /* #E9EBF4 */
-    --foreground: 240 10% 8%; /* #121216 */
+    /* shadcn tokens — Notion-style palette (Figma page “Redesign Notion”, prototype A) */
+    --background: 0 0% 100%;
+    --foreground: 45 6% 20%; /* #37352F */
     --card: 0 0% 100%;
-    --card-foreground: 240 10% 8%;
+    --card-foreground: 45 6% 20%;
     --popover: 0 0% 100%;
-    --popover-foreground: 240 10% 8%;
+    --popover-foreground: 45 6% 20%;
     --primary: 229 74% 47%; /* #1F3FD1 */
     --primary-foreground: 0 0% 100%;
-    --secondary: 230 33% 96%; /* #F4F5FA */
-    --secondary-foreground: 240 10% 8%;
-    --muted: 230 33% 96%;
-    --muted-foreground: 232 9% 47%; /* #6E7183 */
-    --accent: 229 82% 96%; /* #EEF1FD */
+    --secondary: 60 9% 97%; /* #F7F7F5 */
+    --secondary-foreground: 45 6% 20%;
+    --muted: 60 9% 97%;
+    --muted-foreground: 40 2% 46%; /* #787774 */
+    --accent: 60 4% 94%; /* #EFEFED */
     --accent-foreground: 229 74% 47%;
-    --destructive: 358 75% 59%; /* #E5484D */
+    --destructive: 2 62% 55%; /* #D44C47 */
     --destructive-foreground: 0 0% 100%;
-    --border: 230 24% 91%; /* #E3E5EE */
-    --input: 230 24% 91%;
+    --border: 60 5% 91%; /* #E9E9E7 */
+    --input: 60 5% 91%;
     --ring: 229 74% 47%;
-    --radius: 1rem;
+    --radius: 0.5rem;
   }
 
   * {

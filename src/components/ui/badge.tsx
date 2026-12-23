@@ -3,26 +3,23 @@ import { cva, type VariantProps } from 'class-variance-authority'
 import { cn } from '@/lib/utils'
 
 /**
- * Status annotation: small caps text led by a short coloured tick, no background.
- * The tick carries the colour; the text stays ink or grey except for accent and danger.
+ * Status annotation (prototype A): plain small text. Colour only where it carries meaning —
+ * blue for what is current or chosen, red for what is late; everything else stays grey.
  */
-const badgeVariants = cva(
-  'inline-flex shrink-0 items-center gap-2 whitespace-nowrap text-[11px] font-medium uppercase leading-[1.4] tracking-[0.08em] before:block before:h-0.5 before:w-3 before:shrink-0 before:rounded-full before:content-[""]',
-  {
-    variants: {
-      tone: {
-        accent: 'text-royal before:bg-royal',
-        soft: 'text-royal before:bg-royal',
-        neutral: 'text-txt-secondary before:bg-[#CFD2DE]',
-        success: 'text-ink before:bg-success',
-        warning: 'text-ink before:bg-warning',
-        danger: 'text-danger before:bg-danger',
-        dark: 'text-ink before:bg-ink',
-      },
+const badgeVariants = cva('inline-flex shrink-0 items-center gap-1.5 whitespace-nowrap text-xs font-medium leading-5', {
+  variants: {
+    tone: {
+      accent: 'text-royal',
+      soft: 'text-royal',
+      neutral: 'text-txt-secondary',
+      success: 'text-txt-secondary',
+      warning: 'text-ink',
+      danger: 'text-danger',
+      dark: 'text-ink',
     },
-    defaultVariants: { tone: 'accent' },
   },
-)
+  defaultVariants: { tone: 'accent' },
+})
 
 export function Badge({
   className,
