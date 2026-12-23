@@ -373,7 +373,7 @@ function MilestoneDialog({
   )
 }
 
-const AUTO_OPTIONS: AutoProgress[] = ['none', 'zetamac:35', 'zetamac:50', 'book:green-book']
+const AUTO_OPTIONS: AutoProgress[] = ['none', 'zetamac:35', 'zetamac:50', 'neetcode:50', 'neetcode:150', 'book:green-book']
 
 function MilestoneForm({ initial, defaultTrack, onDone }: { initial?: Milestone; defaultTrack: Track | 'all'; onDone: () => void }) {
   const { data, upsert } = useData()

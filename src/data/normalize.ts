@@ -1,10 +1,16 @@
 import { hhmmFromMinutes, minutesOf } from '@/lib/dates'
-import { SCHEMA_VERSION, type AppData, type AutoProgress, type BookProgress, type LegacyLogEntry, type Milestone, type Session, type Subject, type Task } from './types'
+import { NEETCODE_TOTAL, SCHEMA_VERSION, type AppData, type AutoProgress, type BookProgress, type LegacyLogEntry, type Milestone, type NeetcodeEntry, type Session, type Subject, type Task } from './types'
 
-const AUTO = /^(none|zetamac50|zetamac:\d{1,3}|book:[a-z0-9-]+)$/
+const AUTO = /^(none|zetamac50|zetamac:\d{1,3}|neetcode:\d{1,3}|book:[a-z0-9-]+)$/
 
 export function isAutoProgress(v: unknown): v is AutoProgress {
   return typeof v === 'string' && AUTO.test(v)
+}
+
+const LATER_RULES: Record<string, AutoProgress> = {
+  'ms-zetamac-35': 'zetamac:35',
+  'ms-neetcode-50': 'neetcode:50',
+  'ms-neetcode-150': 'neetcode:150',
 }
 
 /** Fills fields added after the first release so older stores and exports keep working. */
@@ -16,8 +22,8 @@ export function normalizeMilestones(list: Milestone[]): Milestone[] {
     perMonth.set(m.month, Math.max(next, order + 1))
     let autoProgress = isAutoProgress(m.autoProgress) ? m.autoProgress : undefined
     if (autoProgress === 'zetamac50') autoProgress = 'zetamac:50' // legacy rule name
-    // The default "Zetamac 35+" milestone gained a rule later; 'none' set by the user is kept.
-    if (m.id === 'ms-zetamac-35' && autoProgress === undefined) autoProgress = 'zetamac:35'
+    // Default milestones that gained a rule later; 'none' set by the user is kept.
+    if (autoProgress === undefined && m.id in LATER_RULES) autoProgress = LATER_RULES[m.id]
     return { ...m, order, autoProgress }
   })
 }
@@ -35,6 +41,18 @@ function normalizeBooks(books: unknown): Record<string, BookProgress> {
     }
   }
   return out
+}
+
+/** Keeps valid entries (0–150 solved, parseable date), sorted oldest first. */
+export function normalizeNeetcode(list: unknown): NeetcodeEntry[] {
+  if (!Array.isArray(list)) return []
+  return list
+    .filter(
+      (e): e is NeetcodeEntry =>
+        !!e && typeof e === 'object' && typeof e.date === 'string' && !Number.isNaN(Date.parse(e.date)) && Number.isInteger(e.solved) && e.solved >= 0 && e.solved <= NEETCODE_TOTAL,
+    )
+    .map((e) => ({ date: e.date, solved: e.solved }))
+    .sort((a, b) => a.date.localeCompare(b.date))
 }
 
 const MIGRATED_START = 18 * 60 // stacked from 18:00
@@ -99,6 +117,7 @@ export function normalizeAppData(raw: AppData | (Omit<AppData, 'version'> & { ve
     drills: data.drills ?? [],
     milestones: normalizeMilestones(data.milestones ?? []),
     books: normalizeBooks(data.books),
+    neetcode: normalizeNeetcode((data as { neetcode?: unknown }).neetcode),
   }
 }
 

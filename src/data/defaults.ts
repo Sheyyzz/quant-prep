@@ -1,6 +1,6 @@
 import { addDays, startOfWeek, subDays } from 'date-fns'
 import { hhmmFromMinutes, toISODate, WEEK_OPTS } from '@/lib/dates'
-import { SCHEMA_VERSION, type AppData, type DrillScore, type Milestone, type Profile, type Session, type Subject, type Task } from './types'
+import { SCHEMA_VERSION, type AppData, type DrillScore, type Milestone, type NeetcodeEntry, type Profile, type Session, type Subject, type Task } from './types'
 
 export const APPLICATIONS_OPEN: string = '2027-07-01'
 
@@ -39,7 +39,7 @@ export const DEFAULT_MILESTONES: MilestoneSeed[] = [
   { id: 'ms-greenbook-1', month: '2027-01', tracks: ['trader', 'researcher', 'dev'], title: 'Green Book — chapters 1–3', description: 'Brain teasers, calculus & linear algebra, probability theory basics.' },
   { id: 'ms-zetamac-35', month: '2027-01', tracks: ['trader', 'researcher'], title: 'Zetamac 35+', description: 'Best score of 35 or more (built-in drill or zetamac.com).', autoProgress: 'zetamac:35' },
   { id: 'ms-portswigger-1', month: '2027-01', tracks: ['cyber'], title: 'PortSwigger Academy — SQLi & XSS', description: 'All apprentice + practitioner labs for both topics.' },
-  { id: 'ms-neetcode-50', month: '2027-02', tracks: ['dev', 'trader', 'researcher'], title: 'NeetCode 150 — first 50', description: 'Arrays, two pointers, sliding window, stack, binary search.' },
+  { id: 'ms-neetcode-50', month: '2027-02', tracks: ['dev', 'trader', 'researcher'], title: 'NeetCode 150 — first 50', description: 'Arrays, two pointers, sliding window, stack, binary search.', autoProgress: 'neetcode:50' },
   { id: 'ms-greenbook-full', month: '2027-02', tracks: ['trader', 'researcher', 'dev'], title: 'Green Book — full', description: 'Every section solved — tracked in the Library.', autoProgress: 'book:green-book' },
   { id: 'ms-heard', month: '2027-03', tracks: ['trader', 'researcher'], title: 'Heard on the Street', description: 'Quantitative questions, all sections, with timed redo.' },
   { id: 'ms-ctf-1', month: '2027-03', tracks: ['cyber'], title: 'First CTF (team)', description: 'Play a weekend CTF and write up 3 challenges.' },
@@ -47,7 +47,7 @@ export const DEFAULT_MILESTONES: MilestoneSeed[] = [
   { id: 'ms-natenberg', month: '2027-04', tracks: ['trader'], title: 'Natenberg — Option Volatility & Pricing', description: 'Parts I–III, Greeks and volatility trading strategies.' },
   { id: 'ms-shreve', month: '2027-04', tracks: ['researcher'], title: 'Shreve — Stochastic Calculus I', description: 'Binomial model, martingales, risk-neutral pricing.' },
   { id: 'ms-portswigger-2', month: '2027-04', tracks: ['cyber'], title: 'PortSwigger Academy — full apprentice path', description: 'Auth, access control, SSRF, deserialization.' },
-  { id: 'ms-neetcode-150', month: '2027-05', tracks: ['dev', 'trader', 'researcher', 'cyber'], title: 'NeetCode 150 — complete', description: 'Trees, graphs, DP, heaps, intervals.' },
+  { id: 'ms-neetcode-150', month: '2027-05', tracks: ['dev', 'trader', 'researcher', 'cyber'], title: 'NeetCode 150 — complete', description: 'Trees, graphs, DP, heaps, intervals.', autoProgress: 'neetcode:150' },
   { id: 'ms-cpp', month: '2027-05', tracks: ['dev'], title: 'Low-latency C++ project', description: 'Order book + matching engine with benchmarks.' },
   { id: 'ms-ctf-2', month: '2027-05', tracks: ['cyber'], title: 'CTF top 25%', description: 'Finish in the top quarter of a rated CTFtime event.' },
   { id: 'ms-mock-1', month: '2027-06', tracks: [], title: 'Mock interviews ×5', description: 'Book 5 mocks with peers, keep feedback in the session notes.' },
@@ -75,6 +75,7 @@ export function emptyData(profile: Profile = DEFAULT_PROFILE): AppData {
     drills: [],
     milestones: defaultMilestones(),
     books: {},
+    neetcode: [],
   }
 }
 
@@ -207,5 +208,12 @@ export function demoData(today = new Date(), profile: Profile = DEFAULT_PROFILE)
     },
   }
 
-  return { version: SCHEMA_VERSION, profile, subjects: DEFAULT_SUBJECTS.map((s) => ({ ...s })), sessions, tasks, drills, milestones, books }
+  // NeetCode 150: solved count logged every few days, 37 today-ish.
+  const neetcode: NeetcodeEntry[] = [3, 8, 12, 15, 19, 22, 26, 29, 33, 37].map((solved, i) => {
+    const at = subDays(today, 40 - i * 4)
+    at.setHours(21, 10)
+    return { date: at.toISOString(), solved }
+  })
+
+  return { version: SCHEMA_VERSION, profile, subjects: DEFAULT_SUBJECTS.map((s) => ({ ...s })), sessions, tasks, drills, milestones, books, neetcode }
 }

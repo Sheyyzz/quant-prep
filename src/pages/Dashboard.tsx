@@ -1,7 +1,7 @@
 import { useEffect, useMemo, useState, type FormEvent, type ReactNode } from 'react'
 import { Link } from 'react-router-dom'
 import { addDays, differenceInCalendarDays, format } from 'date-fns'
-import { ArrowRight, BookOpen, CalendarDays, CalendarPlus, Check, CheckSquare, Play, Plus, Zap } from 'lucide-react'
+import { ArrowRight, BookOpen, CalendarPlus, Check, CheckSquare, Code2, Play, Plus, Zap } from 'lucide-react'
 import { EmptyState } from '@/components/EmptyState'
 import { SessionDialog, type SessionDraft } from '@/components/SessionDialog'
 import { SubjectTag } from '@/components/SubjectChip'
@@ -13,9 +13,10 @@ import { useToast } from '@/components/ui/toast-context'
 import { bookStats, flatProblems, GREEN_BOOK } from '@/data/books'
 import { useData, useSubjects } from '@/data/hooks'
 import { useLiveSession } from '@/data/live'
-import type { Session, Task } from '@/data/types'
+import { NEETCODE_TOTAL, type Session, type Task } from '@/data/types'
 import { daysUntil, formatMinutes, fromISODate, todayISO, toISODate } from '@/lib/dates'
 import { BOOK_PDF_KEY, getFile } from '@/lib/idb'
+import { neetcodeSolved } from '@/lib/milestones'
 import { countedMinutes, doneTime, sessionDate, sessionState } from '@/lib/time'
 import { cn, pluralize, uid } from '@/lib/utils'
 
@@ -78,7 +79,6 @@ export default function Dashboard() {
               action: { label: 'Edit', onClick: () => setSessionDialog({ open: true, initial: s }) },
             })
         }}
-        onPlan={() => setSessionDialog({ open: true, initial: { date: today } })}
       />
 
       <TaskPrompt now={now} />
@@ -155,7 +155,7 @@ function Tile({
   )
 }
 
-function Shortcuts({ live, onStart, onPlan }: { live?: Session; onStart: () => void; onPlan: () => void }) {
+function Shortcuts({ live, onStart }: { live?: Session; onStart: () => void }) {
   const { data } = useData()
   const [hasPdf, setHasPdf] = useState<boolean | null>(null)
   useEffect(() => {
@@ -172,6 +172,7 @@ function Shortcuts({ live, onStart, onPlan }: { live?: Session; onStart: () => v
   const stats = bookStats(GREEN_BOOK, progress)
   const pct = stats.total ? Math.round((stats.solved / stats.total) * 100) : 0
   const current = flatProblems(GREEN_BOOK).find((p) => p.id === progress?.currentProblemId)
+  const ncSolved = neetcodeSolved(data.neetcode)
   const muted = 'mt-1 truncate text-xs tracking-[0.1px]'
 
   return (
@@ -208,8 +209,16 @@ function Shortcuts({ live, onStart, onPlan }: { live?: Session; onStart: () => v
       >
         <p className={cn(muted, 'text-txt-secondary')}>{live ? `${live.title} · stop it from the top bar` : 'Timed live, lands in your calendar'}</p>
       </Tile>
-      <Tile tone="light" icon={<CalendarDays />} title="Plan a session" onClick={onPlan} label="Plan a session in the calendar">
-        <p className={cn(muted, 'text-txt-secondary')}>Add to the calendar</p>
+      <Tile
+        tone="light"
+        icon={<Code2 />}
+        title={ncSolved >= NEETCODE_TOTAL ? 'NeetCode 150 done' : 'Next NeetCode problem'}
+        to="/neetcode"
+        label="Open NeetCode for the next problem"
+      >
+        <p className={cn(muted, 'text-txt-secondary')}>
+          {ncSolved >= NEETCODE_TOTAL ? `All ${NEETCODE_TOTAL} solved · review in NeetCode` : `Problem #${ncSolved + 1} of ${NEETCODE_TOTAL} · ${ncSolved} solved`}
+        </p>
       </Tile>
     </div>
   )

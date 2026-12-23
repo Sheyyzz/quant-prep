@@ -5,7 +5,8 @@ import { demoData, emptyData } from './defaults'
 import { clearFiles } from '@/lib/idb'
 import { needsMigration, normalizeAppData } from './normalize'
 import { createStorage } from './storage'
-import type { AppData, CollectionKey, Profile } from './types'
+import { toISODate } from '@/lib/dates'
+import { NEETCODE_TOTAL, type AppData, type CollectionKey, type Profile } from './types'
 
 type Item<K extends CollectionKey> = AppData[K][number]
 
@@ -98,6 +99,21 @@ export function DataProvider({ children }: { children: ReactNode }) {
           const books = { ...prev.books, [bookId]: update(prev.books[bookId] ?? emptyProgress()) }
           persist('books', books)
           return { ...prev, books }
+        })
+      },
+      logNeetcode(solved) {
+        const value = Math.max(0, Math.min(NEETCODE_TOTAL, Math.round(solved)))
+        setData((prev) => {
+          if (!prev) return prev
+          const list = prev.neetcode
+          const last = list[list.length - 1]
+          if (last?.solved === value) return prev
+          const now = new Date()
+          const entry = { date: now.toISOString(), solved: value }
+          const sameDay = last && toISODate(new Date(last.date)) === toISODate(now)
+          const neetcode = sameDay ? [...list.slice(0, -1), entry] : [...list, entry]
+          persist('neetcode', neetcode)
+          return { ...prev, neetcode }
         })
       },
       replaceAll,

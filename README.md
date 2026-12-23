@@ -11,12 +11,13 @@ Recharts and React Router. Design source: [Figma](https://www.figma.com/design/m
 
 | View | What it does |
 | --- | --- |
-| **Dashboard** | Shortcut-first: greeting with today's sessions/tasks and the countdown, four shortcuts (start a drill, continue reading, start a session now, plan a session), today's schedule (past sessions show “Done · 1h45” with a “Didn't do it” link, the current one its time left), a “Done with <task>?” check-in after a linked session ends, and upcoming tasks (overdue first, then by due date) with quick add. |
+| **Dashboard** | Shortcut-first: greeting with today's sessions/tasks and the countdown, four shortcuts (start a drill, continue reading, start a session now, next NeetCode problem), today's schedule (past sessions show “Done · 1h45” with a “Didn't do it” link, the current one its time left), a “Done with <task>?” check-in after a linked session ends, and upcoming tasks (overdue first, then by due date) with quick add. |
 | **Calendar** | **The calendar is the journal.** Week (default) and month views of study sessions (title, date, start, end, subject, optional task, notes). Anything in the past counts as study time automatically — no logging step; mark a session “Didn't do it” to leave it out, or adjust its times. Past sessions are solid, future ones tinted, the current one fills up to the now line, skipped ones are muted. In the week view, drag across the grid to create a session (the drag sets its length), drag a session to move it (to another hour or day), pull its bottom edge to resize it; in the month view, drag a session onto another day. Delete a session with × or the Delete key — no confirmation, Undo in the toast. Tasks appear as chips on their due day: drag one onto a day or an hour (or press Plan) to create a linked session. Side panel: week/month total vs goal, streak, hours by subject, 12-week heatmap. |
 | **Tasks** | To-do list with subject, due date and an optional estimate. Each task shows the time of its linked sessions (“2h10 / 3h”), **Plan** (books the next free slot) and **▶ Start now** (a live session with a Stop button in the top bar; if the tab is closed it ends after the default hour). The task editor lists its sessions. Filters, sorting, quick add, progress by subject. |
 | **Training** | Zetamac-style arithmetic drill (30/60/120/180 s, + − × ÷, configurable ranges; − and ÷ are + and × in reverse). Answers validate on every keystroke. Results dialog with per-operation breakdown, score history chart and recent runs. A “Play on zetamac.com” link and a field to log scores made there: both sources count in the history and for the “Zetamac 50+” milestone (five 50+ runs in a row). |
+| **NeetCode** | The neetcode.io practice page embedded full height (NeetCode 150, Core Skills, Roadmap), with “Open in new tab” and a “NeetCode 150 solved: 37 / 150” counter you update by hand (their progress can't be read from another site). Time spent while the tab is visible and active (focus inside the page counts) becomes “NeetCode practice” sessions in the calendar, subject C++ (blocks of 5 min or more, gaps under 10 min merged). Limits: sign in on neetcode.io in a normal tab once (sign-in may not work inside the frame); LeetCode refuses to be embedded, so its links open in a new tab. If the page doesn't load within 10 s, a card offers to open it in a new tab. |
 | **Library** | Read your own copy of the Green Book in the app (continuous scroll, zoom, go to page). The current chapter and table-of-contents sections (150 sub-headings, most of them problems) are detected from the page number; mark each one to do / solved / review / skipped, follow progress per chapter. Reading blocks of 5 minutes or more become “Reading · Green Book” sessions in the calendar (pauses under 10 minutes are merged). The Dashboard has a “Continue reading” shortcut. |
-| **Roadmap** | Milestones Jan–Jul 2027 filtered by track (Green Book, Heard on the Street, Zetamac 50+, NeetCode 150, Natenberg / Shreve, PortSwigger, CTFs, mock interviews…), overall progress, live countdown. Edit mode: add, edit, delete, reorder, move between months, reset to the default roadmap. Some milestones complete themselves (Green Book at 100% solved, Zetamac 50+ after five 50+ runs in a row). |
+| **Roadmap** | Milestones Jan–Jul 2027 filtered by track (Green Book, Heard on the Street, Zetamac 50+, NeetCode 150, Natenberg / Shreve, PortSwigger, CTFs, mock interviews…), overall progress, live countdown. Edit mode: add, edit, delete, reorder, move between months, reset to the default roadmap. Some milestones complete themselves (Green Book at 100% solved, Zetamac 50+ after five 50+ runs in a row, NeetCode 150 — first 50 / complete from the solved counter). |
 | **Settings** | Profile, subjects (add / rename / recolor / delete), JSON export and validated import, load demo data, reset everything (type `RESET`). |
 
 On first launch an onboarding screen asks for your name, track, target date and weekly goal,
@@ -73,7 +74,7 @@ How it behaves:
 
 - Everything is stored **locally in your browser** (`localStorage`), one key per collection:
   `quant-prep:v1:profile`, `quant-prep:v1:sessions`, `quant-prep:v1:tasks`,
-  `quant-prep:v1:drills`, `quant-prep:v1:milestones`, `quant-prep:v1:subjects`, `quant-prep:v1:books`, `quant-prep:v1:version`
+  `quant-prep:v1:drills`, `quant-prep:v1:milestones`, `quant-prep:v1:subjects`, `quant-prep:v1:books`, `quant-prep:v1:neetcode`, `quant-prep:v1:version`
   (the `v1` prefix is the storage namespace; the data inside is schema version 2).
   Nothing is sent to a server. Clearing site data, or using another browser or device, starts from scratch.
 - **Export** (Settings → Your data) downloads `quant-prep-backup-YYYY-MM-DD.json`, a single `AppData`
@@ -85,7 +86,7 @@ How it behaves:
 - **Book PDFs are never part of the app.** The Library asks you to load your own copy; it is kept in
   IndexedDB (`quant-prep:book:<bookId>`), never uploaded, bundled or exported (`*.pdf` is git-ignored).
   Only reading progress (`books`) goes into the JSON export. “Remove PDF” deletes it; Reset deletes it too.
-- Older exports (without `books`, milestone `order` / `autoProgress`) still import.
+- Older exports (without `books`, `neetcode`, milestone `order` / `autoProgress`) still import.
 - **Schema 2 (the calendar is the journal).** Study time is no longer stored: it is derived from sessions.
   Version-1 data — in this browser or in an imported file — is migrated once: journal entries linked
   to a session are dropped (the session already counts), every other entry becomes a past session
