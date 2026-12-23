@@ -47,7 +47,7 @@ function SessionForm({ initial, onDone }: { initial?: SessionDraft; onDone: () =
   const [start, setStart] = useState(initial?.start ?? '10:00')
   const [end, setEnd] = useState(initial?.end ?? hhmmFromMinutes(minutesOf(initial?.start ?? '10:00') + 90))
   const [notes, setNotes] = useState(initial?.notes ?? '')
-  const [alsoLog, setAlsoLog] = useState(false)
+  const [skipped, setSkipped] = useState(initial?.skipped ?? false)
   const [errors, setErrors] = useState<Record<string, string>>({})
   const [confirmDelete, setConfirmDelete] = useState(false)
 
@@ -71,18 +71,11 @@ function SessionForm({ initial, onDone }: { initial?: SessionDraft; onDone: () =
       start,
       end,
       notes: notes.trim() || undefined,
+      taskId: initial?.taskId,
+      source: initial?.source,
+      skipped: skipped || undefined,
     }
     upsert('sessions', session)
-    if (alsoLog) {
-      upsert('logs', {
-        id: uid('l-'),
-        date,
-        subjectId,
-        minutes: minutesOf(end) - minutesOf(start),
-        note: session.title,
-        sessionId: session.id,
-      })
-    }
     toast({
       title: editing ? 'Session updated' : 'Session saved',
       description: `${format(fromISODate(date), 'EEE, MMM d')} · ${formatTimeRange(start, end)}`,
@@ -131,10 +124,12 @@ function SessionForm({ initial, onDone }: { initial?: SessionDraft; onDone: () =
         <Field label="Notes" htmlFor="s-notes">
           <Textarea id="s-notes" value={notes} onChange={(e) => setNotes(e.target.value)} placeholder="Problems 5.1 – 5.20, time-box 4 min each" />
         </Field>
-        <label className="flex items-center gap-3 text-xs text-txt-secondary">
-          <Checkbox checked={alsoLog} onCheckedChange={(v) => setAlsoLog(v === true)} />
-          Also log it in the journal (adds the session duration to your hours)
-        </label>
+        {editing && (
+          <label className="flex items-center gap-3 text-xs text-txt-secondary">
+            <Checkbox checked={skipped} onCheckedChange={(v) => setSkipped(v === true)} />
+            Didn't do it — leave it out of my study time
+          </label>
+        )}
         <DialogFooter className={editing ? 'justify-between' : undefined}>
           {editing && (
             <Button variant="danger" onClick={() => setConfirmDelete(true)} className="mr-auto">

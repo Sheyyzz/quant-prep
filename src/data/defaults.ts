@@ -1,6 +1,6 @@
 import { addDays, startOfWeek, subDays } from 'date-fns'
-import { minutesOf, toISODate, WEEK_OPTS } from '@/lib/dates'
-import type { AppData, DrillScore, LogEntry, Milestone, Profile, Session, Subject, Task } from './types'
+import { hhmmFromMinutes, toISODate, WEEK_OPTS } from '@/lib/dates'
+import { SCHEMA_VERSION, type AppData, type DrillScore, type Milestone, type Profile, type Session, type Subject, type Task } from './types'
 
 export const APPLICATIONS_OPEN: string = '2027-07-01'
 
@@ -50,7 +50,7 @@ export const DEFAULT_MILESTONES: MilestoneSeed[] = [
   { id: 'ms-neetcode-150', month: '2027-05', tracks: ['dev', 'trader', 'researcher', 'cyber'], title: 'NeetCode 150 — complete', description: 'Trees, graphs, DP, heaps, intervals.' },
   { id: 'ms-cpp', month: '2027-05', tracks: ['dev'], title: 'Low-latency C++ project', description: 'Order book + matching engine with benchmarks.' },
   { id: 'ms-ctf-2', month: '2027-05', tracks: ['cyber'], title: 'CTF top 25%', description: 'Finish in the top quarter of a rated CTFtime event.' },
-  { id: 'ms-mock-1', month: '2027-06', tracks: [], title: 'Mock interviews ×5', description: 'Book 5 mocks with peers, log feedback in the journal.' },
+  { id: 'ms-mock-1', month: '2027-06', tracks: [], title: 'Mock interviews ×5', description: 'Book 5 mocks with peers, keep feedback in the session notes.' },
   { id: 'ms-cv', month: '2027-06', tracks: [], title: 'CV & applications list ready', description: 'One-page CV reviewed, 30 firms shortlisted with deadlines.' },
   { id: 'ms-apply', month: '2027-07', tracks: [], title: 'Applications open — apply', description: 'Submit the first wave of applications on day one.' },
 ]
@@ -67,12 +67,11 @@ export function defaultMilestones(): Milestone[] {
 /** Empty workspace: profile + subjects + roadmap, no activity. */
 export function emptyData(profile: Profile = DEFAULT_PROFILE): AppData {
   return {
-    version: 1,
+    version: SCHEMA_VERSION,
     profile,
     subjects: DEFAULT_SUBJECTS.map((s) => ({ ...s })),
     sessions: [],
     tasks: [],
-    logs: [],
     drills: [],
     milestones: defaultMilestones(),
     books: {},
@@ -97,8 +96,8 @@ export function demoData(today = new Date(), profile: Profile = DEFAULT_PROFILE)
   const sub = (i: number) => DEFAULT_SUBJECTS[i].id
 
   const sessions: Session[] = [
-    { id: 'demo-s1', title: 'Zetamac drill ×3', date: d(0), start: '09:00', end: '09:45', subjectId: sub(1) },
-    { id: 'demo-s2', title: 'Green Book ch. 4 — Probability', date: d(0), start: '11:00', end: '12:45', subjectId: sub(0) },
+    { id: 'demo-s1', title: 'Zetamac drill ×3', date: d(0), start: '09:00', end: '09:45', subjectId: sub(1), taskId: 'demo-t2' },
+    { id: 'demo-s2', title: 'Green Book ch. 4 — Probability', date: d(0), start: '11:00', end: '12:45', subjectId: sub(0), taskId: 'demo-t1' },
     { id: 'demo-s3', title: 'Mock interview with Sam', date: d(0), start: '14:00', end: '15:30', subjectId: sub(4), notes: 'Market-making game + 2 brainteasers.' },
     { id: 'demo-s4', title: 'PortSwigger: SQLi labs', date: d(0), start: '16:00', end: '18:00', subjectId: sub(5) },
     { id: 'demo-s5', title: 'NeetCode — sliding window', date: w(0), start: '10:00', end: '11:30', subjectId: sub(2) },
@@ -106,19 +105,20 @@ export function demoData(today = new Date(), profile: Profile = DEFAULT_PROFILE)
     { id: 'demo-s7', title: 'Expected value drills', date: w(2), start: '09:30', end: '11:00', subjectId: sub(0) },
     { id: 'demo-s8', title: 'C++ move semantics', date: w(3), start: '13:00', end: '14:30', subjectId: sub(2) },
     { id: 'demo-s9', title: 'Weekly review', date: w(6), start: '17:00', end: '18:00', subjectId: sub(0) },
-    { id: 'demo-s10', title: 'Options basics — Natenberg ch. 1', date: d(3), start: '10:00', end: '12:00', subjectId: sub(4) },
+    { id: 'demo-s10', title: 'Read Natenberg ch. 2 — Contract specs', date: d(3), start: '10:00', end: '12:00', subjectId: sub(4), taskId: 'demo-t5' },
+    { id: 'demo-s13', title: 'Green Book ch. 4 — first pass', date: d(-1), start: '19:00', end: '20:30', subjectId: sub(0), taskId: 'demo-t1' },
     { id: 'demo-s11', title: 'OverTheWire Bandit', date: d(5), start: '15:00', end: '17:00', subjectId: sub(5) },
     { id: 'demo-s12', title: 'Mental math sprint', date: d(-6), start: '08:30', end: '09:00', subjectId: sub(1) },
   ]
 
   const created = subDays(today, 10).toISOString()
   const tasks: Task[] = [
-    { id: 'demo-t1', title: 'Finish Green Book chapter 4 exercises', subjectId: sub(0), dueDate: d(0), priority: 'high', done: false, createdAt: created },
+    { id: 'demo-t1', title: 'Finish Green Book chapter 4 exercises', subjectId: sub(0), dueDate: d(0), priority: 'high', done: false, createdAt: created, estimateMin: 240 },
     { id: 'demo-t2', title: 'Three Zetamac runs above 40', subjectId: sub(1), dueDate: d(0), priority: 'medium', done: false, createdAt: created },
     { id: 'demo-t3', title: 'Solve NeetCode "Longest Repeating Character Replacement"', subjectId: sub(2), dueDate: d(-1), priority: 'high', done: false, createdAt: created },
     { id: 'demo-t4', title: 'Write up the SQLi blind lab', subjectId: sub(5), dueDate: d(-2), priority: 'low', done: false, createdAt: created },
-    { id: 'demo-t5', title: 'Read Natenberg ch. 2 — Contract specs', subjectId: sub(4), dueDate: d(2), priority: 'medium', done: false, createdAt: created },
-    { id: 'demo-t6', title: 'Implement a lock-free SPSC queue', subjectId: sub(2), dueDate: d(6), priority: 'low', done: false, createdAt: created },
+    { id: 'demo-t5', title: 'Read Natenberg ch. 2 — Contract specs', subjectId: sub(4), dueDate: d(4), priority: 'medium', done: false, createdAt: created, estimateMin: 120 },
+    { id: 'demo-t6', title: 'Implement a lock-free SPSC queue', subjectId: sub(2), dueDate: d(6), priority: 'low', done: false, createdAt: created, estimateMin: 300 },
     { id: 'demo-t7', title: 'Review bias–variance trade-off', subjectId: sub(3), dueDate: d(4), priority: 'medium', done: false, createdAt: created },
     { id: 'demo-t8', title: 'Book a mock interview for next week', subjectId: sub(4), dueDate: d(1), priority: 'high', done: false, createdAt: created },
   ]
@@ -144,30 +144,38 @@ export function demoData(today = new Date(), profile: Profile = DEFAULT_PROFILE)
     })
   })
 
-  // ~12 weeks of logs, skewed so this week looks active.
-  const logs: LogEntry[] = []
-  const notes = ['Focused block', 'Review + flashcards', 'Timed problems', 'Read & summarised', 'Labs', '']
-  for (let back = 83; back >= 0; back--) {
-    const day = subDays(today, back)
-    const skip = rand() < (back > 30 ? 0.35 : 0.15)
-    if (skip) continue
+  // ~12 weeks of past study sessions (the calendar is the journal), skewed so recent weeks look active.
+  // Days that already have planned sessions are left as they are.
+  const TITLES: string[][] = [
+    ['Probability problem set', 'Green Book review', 'Bayes drills'],
+    ['Mental math sprint', 'Zetamac runs'],
+    ['LeetCode practice', 'C++ reading'],
+    ['Statistics review', 'ML notes'],
+    ['Market-making game', 'Options reading'],
+    ['PortSwigger labs', 'CTF practice'],
+  ]
+  const plannedDays = new Set(sessions.map((x) => x.date))
+  for (let back = 83; back >= 1; back--) {
+    const date = toISODate(subDays(today, back))
+    if (plannedDays.has(date)) continue
+    if (rand() < (back > 30 ? 0.35 : 0.15)) continue
     const count = 1 + Math.floor(rand() * 2.3)
+    let start = 8 * 60 + 30
     for (let k = 0; k < count; k++) {
       const minutes = 25 + Math.round(rand() * 8) * 10
-      logs.push({
-        id: `demo-l${back}-${k}`,
-        date: toISODate(day),
-        minutes,
-        subjectId: sub(Math.floor(rand() * 6)),
-        note: notes[Math.floor(rand() * notes.length)] || undefined,
+      const subject = Math.floor(rand() * 6)
+      const titles = TITLES[subject]
+      sessions.push({
+        id: `demo-h${back}-${k}`,
+        title: titles[Math.floor(rand() * titles.length)],
+        date,
+        start: hhmmFromMinutes(start),
+        end: hhmmFromMinutes(start + minutes),
+        subjectId: sub(subject),
       })
+      start += minutes + 30
     }
   }
-
-  // Past sessions of this week were done: log them so "Sessions done" matches the journal.
-  for (const s of sessions)
-    if (s.date >= w(0) && s.date < d(0))
-      logs.push({ id: `demo-ls-${s.id}`, date: s.date, minutes: minutesOf(s.end) - minutesOf(s.start), subjectId: s.subjectId, note: s.title, sessionId: s.id })
 
   const drills: DrillScore[] = []
   for (let i = 0; i < 24; i++) {
@@ -200,5 +208,5 @@ export function demoData(today = new Date(), profile: Profile = DEFAULT_PROFILE)
     },
   }
 
-  return { version: 1, profile, subjects: DEFAULT_SUBJECTS.map((s) => ({ ...s })), sessions, tasks, logs, drills, milestones, books }
+  return { version: SCHEMA_VERSION, profile, subjects: DEFAULT_SUBJECTS.map((s) => ({ ...s })), sessions, tasks, drills, milestones, books }
 }

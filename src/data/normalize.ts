@@ -1,4 +1,5 @@
-import type { AppData, AutoProgress, BookProgress, Milestone } from './types'
+import { hhmmFromMinutes, minutesOf } from '@/lib/dates'
+import { SCHEMA_VERSION, type AppData, type AutoProgress, type BookProgress, type LegacyLogEntry, type Milestone, type Session, type Subject } from './types'
 
 const AUTO = /^(none|zetamac50|zetamac:\d{1,3}|book:[a-z0-9-]+)$/
 
@@ -36,18 +37,66 @@ function normalizeBooks(books: unknown): Record<string, BookProgress> {
   return out
 }
 
-/** Fills collections and fields added after the first release. */
-export function normalizeAppData(data: AppData): AppData {
+const MIGRATED_START = 18 * 60 // stacked from 18:00
+const DAY_LAST_MIN = 23 * 60 + 59
+
+/**
+ * Schema v1 → v2: the journal is gone, time comes from calendar sessions.
+ * - `missed` sessions become `skipped`.
+ * - A log linked to a session is dropped (the session already holds that time).
+ * - Any other log becomes a past session on its date, stacked from 18:00 (source 'migrated').
+ */
+export function migrateSessions(sessions: Session[], logs: LegacyLogEntry[], subjects: Subject[]): Session[] {
+  const out = sessions.map((raw) => {
+    const { missed, ...s } = raw as Session & { missed?: boolean }
+    return missed && s.skipped === undefined ? { ...s, skipped: true } : s
+  })
+  const ids = new Set(out.map((s) => s.id))
+  const cursor = new Map<string, number>() // next free minute per date
+  const sorted = [...logs].sort((a, b) => a.date.localeCompare(b.date) || a.id.localeCompare(b.id))
+  for (const l of sorted) {
+    if (l.sessionId || !(l.minutes > 0)) continue
+    const id = `m-${l.id}`
+    if (ids.has(id)) continue // already migrated
+    const start = cursor.get(l.date) ?? MIGRATED_START
+    if (start >= DAY_LAST_MIN) continue
+    const end = Math.min(DAY_LAST_MIN, start + Math.round(l.minutes))
+    cursor.set(l.date, end)
+    const subject = subjects.find((x) => x.id === l.subjectId)
+    out.push({
+      id,
+      title: l.note?.trim() || subject?.name || 'Study',
+      date: l.date,
+      start: hhmmFromMinutes(start),
+      end: hhmmFromMinutes(end),
+      subjectId: l.subjectId,
+      source: 'migrated',
+    })
+    ids.add(id)
+  }
+  return out.filter((s) => minutesOf(s.end) > minutesOf(s.start))
+}
+
+/** Fills collections and fields added after the first release and migrates older schemas. */
+export function normalizeAppData(raw: AppData | (Omit<AppData, 'version'> & { version: number; logs?: LegacyLogEntry[] })): AppData {
+  const data = raw as AppData & { logs?: LegacyLogEntry[] }
+  const subjects = data.subjects ?? []
+  const { logs, ...rest } = data
   return {
-    ...data,
-    subjects: data.subjects ?? [],
-    sessions: data.sessions ?? [],
+    ...rest,
+    version: SCHEMA_VERSION,
+    subjects,
+    sessions: migrateSessions(data.sessions ?? [], Array.isArray(logs) ? logs : [], subjects),
     tasks: data.tasks ?? [],
-    logs: data.logs ?? [],
     drills: data.drills ?? [],
     milestones: normalizeMilestones(data.milestones ?? []),
     books: normalizeBooks(data.books),
   }
+}
+
+/** True when stored data predates the current schema and must be rewritten once migrated. */
+export function needsMigration(raw: { version?: unknown; logs?: unknown }): boolean {
+  return raw.version !== SCHEMA_VERSION || raw.logs !== undefined
 }
 
 /** Milestones sorted by month, then order. */

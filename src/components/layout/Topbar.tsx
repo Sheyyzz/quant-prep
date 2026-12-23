@@ -6,6 +6,7 @@ import mark from '@/assets/mark.svg'
 import { useData, useSubjects } from '@/data/hooks'
 import { fromISODate } from '@/lib/dates'
 import { cn, initials } from '@/lib/utils'
+import { LivePill } from '../LivePill'
 import { SubjectDot } from '../SubjectChip'
 
 type Result = { key: string; kind: 'Task' | 'Session' | 'Subject'; label: string; sub: string; to: string; color?: string }
@@ -25,7 +26,7 @@ function GlobalSearch() {
     const out: Result[] = []
     for (const s of data.subjects)
       if (s.name.toLowerCase().includes(needle))
-        out.push({ key: s.id, kind: 'Subject', label: s.name, sub: 'Subject', to: '/journal', color: s.color })
+        out.push({ key: s.id, kind: 'Subject', label: s.name, sub: 'Subject', to: '/calendar', color: s.color })
     for (const t of data.tasks)
       if (t.title.toLowerCase().includes(needle))
         out.push({
@@ -126,6 +127,7 @@ export function Topbar() {
         <img src={mark} width={40} height={40} alt="" />
       </Link>
       <GlobalSearch />
+      <LivePill />
       <Link
         to="/settings"
         aria-label="Profile & settings"

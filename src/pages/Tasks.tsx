@@ -26,7 +26,8 @@ import { useToast } from '@/components/ui/toast-context'
 import { useData, useSubjects } from '@/data/hooks'
 import { PRIORITIES, PRIORITY_LABEL, type Priority, type Task } from '@/data/types'
 import { fromISODate, todayISO, toISODate, WEEK_OPTS } from '@/lib/dates'
-import { isOverdue, minutesBySubject } from '@/lib/stats'
+import { isOverdue } from '@/lib/stats'
+import { doneTime } from '@/lib/time'
 import { cn, uid } from '@/lib/utils'
 
 type StatusFilter = 'all' | 'today' | 'upcoming' | 'overdue' | 'completed'
@@ -473,7 +474,7 @@ function FocusCard() {
   const { data } = useData()
   const { subjects } = useSubjects()
   const since = toISODate(subDays(new Date(), 30))
-  const mins = minutesBySubject(data.logs.filter((l) => l.date >= since))
+  const mins = doneTime(data.sessions, new Date(), { from: since }).bySubject
   const weakest = [...subjects].sort((a, b) => (mins.get(a.id) ?? 0) - (mins.get(b.id) ?? 0))[0]
   if (!weakest) return null
   return (

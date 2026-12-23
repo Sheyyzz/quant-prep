@@ -161,8 +161,7 @@ function SubjectsCard() {
 
   const usage = (id: string) =>
     data.sessions.filter((s) => s.subjectId === id).length +
-    data.tasks.filter((t) => t.subjectId === id).length +
-    data.logs.filter((l) => l.subjectId === id).length
+    data.tasks.filter((t) => t.subjectId === id).length
 
   const startNew = () => {
     setEditId('new')
@@ -207,7 +206,7 @@ function SubjectsCard() {
 
   return (
     <Card id="subjects" className="flex scroll-mt-6 flex-col gap-4">
-      <SectionTitle title="Subjects" hint="Used by sessions, tasks and the journal." />
+      <SectionTitle title="Subjects" hint="Used by calendar sessions and tasks." />
       <ul className="flex flex-col gap-2">
         {data.subjects.map((s) =>
           editId === s.id ? (
@@ -247,7 +246,7 @@ function SubjectsCard() {
         title={`Delete “${deleting?.name ?? ''}”?`}
         description={
           deleting && usage(deleting.id)
-            ? `${usage(deleting.id)} sessions, tasks or journal entries use it — they will show as “No subject”.`
+            ? `${usage(deleting.id)} sessions or tasks use it — they will show as “No subject”.`
             : 'This subject isn’t used anywhere yet.'
         }
         confirmLabel="Delete subject"
@@ -303,7 +302,7 @@ function DataCard() {
   }
 
   const counts = (d: AppData) =>
-    `${d.sessions.length} sessions · ${d.tasks.length} tasks · ${d.drills.length} runs · ${d.logs.length} journal entries`
+    `${d.sessions.length} sessions · ${d.tasks.length} tasks · ${d.drills.length} runs`
 
   return (
     <Card className="flex flex-col gap-4">
@@ -413,7 +412,7 @@ function DangerZone() {
       <div className="flex flex-wrap items-center justify-between gap-3">
         <div className="min-w-0 flex-1">
           <p className="text-[15px] font-medium">Reset all data</p>
-          <p className="text-xs text-txt-secondary">Delete every session, task, score and journal entry. This cannot be undone.</p>
+          <p className="text-xs text-txt-secondary">Delete every session, task and score. This cannot be undone.</p>
         </div>
         <Button variant="danger" size="sm" onClick={() => setConfirmReset(true)}>
           <Trash2 /> Reset
@@ -423,7 +422,7 @@ function DangerZone() {
         open={confirmDemo}
         onOpenChange={setConfirmDemo}
         title="Load demo data?"
-        description="Your current sessions, tasks, journal and scores will be replaced by sample data. Your profile is kept."
+        description="Your current sessions, tasks and scores will be replaced by sample data. Your profile is kept."
         confirmLabel="Load demo"
         onConfirm={() => {
           loadDemo()
@@ -434,7 +433,7 @@ function DangerZone() {
         open={confirmReset}
         onOpenChange={setConfirmReset}
         title="Reset all data?"
-        description="This deletes every session, task, drill score, journal entry, roadmap edit, reading progress and the book PDFs stored in this browser. It cannot be undone."
+        description="This deletes every session, task, drill score, roadmap edit, reading progress and the book PDFs stored in this browser. It cannot be undone."
         requireText="RESET"
         confirmLabel="Reset everything"
         onConfirm={resetAll}

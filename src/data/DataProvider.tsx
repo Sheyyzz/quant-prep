@@ -3,7 +3,7 @@ import { DataContext, type DataContextValue } from './context'
 import { emptyProgress } from './books'
 import { demoData, emptyData } from './defaults'
 import { clearFiles } from '@/lib/idb'
-import { normalizeAppData } from './normalize'
+import { needsMigration, normalizeAppData } from './normalize'
 import { createStorage } from './storage'
 import type { AppData, CollectionKey, Profile } from './types'
 
@@ -19,7 +19,10 @@ export function DataProvider({ children }: { children: ReactNode }) {
     storage.load().then((stored) => {
       if (!alive) return
       if (stored) {
-        setData(normalizeAppData(stored))
+        const data = normalizeAppData(stored)
+        // Older schema (e.g. v1 journal entries): write the migrated data back once.
+        if (needsMigration(stored as { version?: unknown; logs?: unknown })) void storage.replaceAll(data)
+        setData(data)
       } else {
         // Preview with demo data until onboarding decides what to keep.
         setData(demoData())

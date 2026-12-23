@@ -7,7 +7,6 @@ import Dashboard from './pages/Dashboard'
 const CalendarPage = lazy(() => import('./pages/Calendar'))
 const TasksPage = lazy(() => import('./pages/Tasks'))
 const TrainingPage = lazy(() => import('./pages/Training'))
-const JournalPage = lazy(() => import('./pages/Journal'))
 const RoadmapPage = lazy(() => import('./pages/Roadmap'))
 const LibraryPage = lazy(() => import('./pages/Library'))
 const SettingsPage = lazy(() => import('./pages/Settings'))
@@ -26,7 +25,6 @@ export default function App() {
             ['calendar', CalendarPage],
             ['tasks', TasksPage],
             ['training', TrainingPage],
-            ['journal', JournalPage],
             ['library', LibraryPage],
             ['roadmap', RoadmapPage],
             ['settings', SettingsPage],
@@ -42,6 +40,8 @@ export default function App() {
             }
           />
         ))}
+        {/* The journal became the calendar: old links land there. */}
+        <Route path="journal" element={<Navigate to="/calendar" replace />} />
         <Route path="*" element={<Navigate to="/" replace />} />
       </Route>
     </Routes>
