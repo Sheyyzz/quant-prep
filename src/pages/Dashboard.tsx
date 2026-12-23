@@ -1,10 +1,10 @@
 import { useEffect, useMemo, useState, type FormEvent, type ReactNode } from 'react'
 import { Link } from 'react-router-dom'
-import { differenceInCalendarDays, endOfWeek, format, startOfWeek, subWeeks } from 'date-fns'
+import { addDays, differenceInCalendarDays, format } from 'date-fns'
 import { ArrowRight, BookOpen, CalendarDays, CalendarPlus, Check, CheckSquare, Play, Plus, Zap } from 'lucide-react'
 import { EmptyState } from '@/components/EmptyState'
 import { SessionDialog, type SessionDraft } from '@/components/SessionDialog'
-import { SubjectDot } from '@/components/SubjectChip'
+import { SubjectTag } from '@/components/SubjectChip'
 import { Badge } from '@/components/ui/badge'
 import { Button } from '@/components/ui/button'
 import { Card } from '@/components/ui/card'
@@ -14,10 +14,9 @@ import { bookStats, flatProblems, GREEN_BOOK } from '@/data/books'
 import { useData, useSubjects } from '@/data/hooks'
 import { useLiveSession } from '@/data/live'
 import type { Session, Task } from '@/data/types'
-import { daysUntil, formatMinutes, todayISO, toISODate, WEEK_OPTS } from '@/lib/dates'
+import { daysUntil, formatMinutes, fromISODate, todayISO, toISODate } from '@/lib/dates'
 import { BOOK_PDF_KEY, getFile } from '@/lib/idb'
-import { isOverdue } from '@/lib/stats'
-import { countedMinutes, doneTime, sessionDate, sessionState, streak } from '@/lib/time'
+import { countedMinutes, doneTime, sessionDate, sessionState } from '@/lib/time'
 import { cn, pluralize, uid } from '@/lib/utils'
 
 /* ---------- helpers ---------- */
@@ -30,8 +29,6 @@ function useNow(ms = 30_000) {
   }, [ms])
   return now
 }
-
-const fmtH = (h: number) => (Number.isInteger(h) ? String(h) : h.toFixed(1))
 
 function greeting(d: Date) {
   const h = d.getHours()
@@ -86,15 +83,14 @@ export default function Dashboard() {
 
       <TaskPrompt now={now} />
 
-      <div className="grid grid-cols-1 gap-6 lg:grid-cols-2 xl:grid-cols-3">
+      <div className="grid grid-cols-1 gap-6 lg:grid-cols-2">
         <ScheduleCard
           sessions={todaySessions}
           now={now}
           onAdd={() => setSessionDialog({ open: true, initial: { date: today } })}
           onEdit={(s) => setSessionDialog({ open: true, initial: s })}
         />
-        <DueTodayCard />
-        <WeekCard now={now} />
+        <UpcomingTasksCard />
       </div>
 
       <SessionDialog open={sessionDialog.open} initial={sessionDialog.initial} onOpenChange={(open) => setSessionDialog((d) => ({ ...d, open }))} />
@@ -415,29 +411,44 @@ function TaskPrompt({ now }: { now: Date }) {
   )
 }
 
-/* ---------- due today ---------- */
+/* ---------- upcoming tasks ---------- */
 
-function DueTodayCard() {
+const UPCOMING_MAX = 6
+
+function dueBadge(t: Task, today: string): ReactNode {
+  if (!t.dueDate) return null
+  if (t.dueDate < today) {
+    const late = differenceInCalendarDays(fromISODate(today), fromISODate(t.dueDate))
+    return <Badge tone="danger">Overdue · {late}d</Badge>
+  }
+  if (t.dueDate === today) return <Badge tone="accent">Today</Badge>
+  if (t.dueDate === toISODate(addDays(fromISODate(today), 1))) return <Badge tone="neutral">Tomorrow</Badge>
+  return <Badge tone="neutral">{format(fromISODate(t.dueDate), 'EEE d')}</Badge>
+}
+
+function UpcomingTasksCard() {
   const { data, upsert } = useData()
   const { get } = useSubjects()
   const toast = useToast()
   const [title, setTitle] = useState('')
   const today = todayISO()
 
-  const list = useMemo(() => {
-    const open = data.tasks.filter((t) => !t.done && t.dueDate && t.dueDate <= today)
-    const doneToday = data.tasks.filter((t) => t.done && t.completedAt && toISODate(new Date(t.completedAt)) === today && (!t.dueDate || t.dueDate <= today))
-    const rank = { high: 0, medium: 1, low: 2 }
-    return [
-      ...open.sort((a, b) => (a.dueDate ?? '').localeCompare(b.dueDate ?? '') || rank[a.priority] - rank[b.priority]),
-      ...doneToday.sort((a, b) => (a.completedAt ?? '').localeCompare(b.completedAt ?? '')),
-    ]
+  const { list, more } = useMemo(() => {
+    // Overdue first, then by due date; tasks without a date last.
+    const open = data.tasks
+      .filter((t) => !t.done)
+      .sort((a, b) => (a.dueDate ?? '9999').localeCompare(b.dueDate ?? '9999') || a.createdAt.localeCompare(b.createdAt))
+    // Ticked today: kept (struck through) so a click does not make the row jump away.
+    const doneToday = data.tasks
+      .filter((t) => t.done && t.completedAt && toISODate(new Date(t.completedAt)) === today)
+      .sort((a, b) => (a.completedAt ?? '').localeCompare(b.completedAt ?? ''))
+    return { list: [...open.slice(0, UPCOMING_MAX), ...doneToday], more: Math.max(0, open.length - UPCOMING_MAX) }
   }, [data.tasks, today])
 
   const add = (e: FormEvent) => {
     e.preventDefault()
     if (!title.trim()) return
-    upsert('tasks', { id: uid('t-'), title: title.trim(), dueDate: today, priority: 'medium', done: false, createdAt: new Date().toISOString() })
+    upsert('tasks', { id: uid('t-'), title: title.trim(), dueDate: today, done: false, createdAt: new Date().toISOString() })
     setTitle('')
   }
   const toggle = (t: Task, done: boolean) => {
@@ -447,19 +458,19 @@ function DueTodayCard() {
 
   return (
     <Card className="flex min-w-0 flex-col gap-4">
-      <CardTitle title="Due today" link={{ to: '/tasks?filter=today', label: 'All tasks' }} />
+      <CardTitle title="Upcoming tasks" link={{ to: '/tasks', label: 'All tasks' }} />
       <form onSubmit={add} className="flex items-center gap-2 rounded-2xl border border-border bg-subtle px-4 focus-within:border-royal focus-within:bg-white">
         <Plus className="size-4 text-txt-tertiary" />
         <input
           aria-label="Add a task due today"
           value={title}
           onChange={(e) => setTitle(e.target.value)}
-          placeholder="Add a task and press Enter"
+          placeholder="Add a task for today and press Enter"
           className="h-12 min-w-0 flex-1 bg-transparent text-[15px] placeholder:text-txt-tertiary focus:outline-none"
         />
       </form>
       {list.length === 0 ? (
-        <EmptyState className="flex-1" icon={CheckSquare} title="All clear" description="Nothing due today. Add a task above or plan the week in Tasks." />
+        <EmptyState className="flex-1" icon={CheckSquare} title="All clear" description="No open tasks. Add one above or plan the week in Tasks." />
       ) : (
         <ul className="flex flex-col">
           {list.map((t) => {
@@ -467,96 +478,21 @@ function DueTodayCard() {
             return (
               <li key={t.id} className="flex items-center gap-3 border-b border-border py-3 last:border-b-0">
                 <Checkbox checked={t.done} onCheckedChange={(v) => toggle(t, v === true)} aria-label={`Mark “${t.title}” as ${t.done ? 'not done' : 'done'}`} />
-                {subject && <SubjectDot color={subject.color} />}
-                <span className={cn('min-w-0 flex-1 truncate text-[15px]', t.done && 'text-txt-tertiary line-through')}>{t.title}</span>
-                {!t.done && isOverdue(t, today) && <Badge tone="danger">Overdue</Badge>}
-                {!t.done && !isOverdue(t, today) && t.priority === 'high' && <Badge tone="warning">High</Badge>}
+                <span className="flex min-w-0 flex-1 flex-col gap-0.5">
+                  <span className={cn('truncate text-[15px]', t.done && 'text-txt-tertiary line-through')}>{t.title}</span>
+                  {subject && <SubjectTag subject={subject} />}
+                </span>
+                {!t.done && dueBadge(t, today)}
               </li>
             )
           })}
         </ul>
       )}
-    </Card>
-  )
-}
-
-/* ---------- this week ---------- */
-
-function WeekCard({ now }: { now: Date }) {
-  const { data } = useData()
-  const today = todayISO()
-  const ws = startOfWeek(now, WEEK_OPTS)
-  const we = endOfWeek(now, WEEK_OPTS)
-  const wsIso = toISODate(ws)
-  const weIso = toISODate(we)
-  const lastWs = toISODate(subWeeks(ws, 1))
-  const lastSameDay = toISODate(subWeeks(now, 1))
-
-  const sumH = (from: string, to: string) => doneTime(data.sessions, now, { from, to }).total / 60
-  const hours = sumH(wsIso, today)
-  const lastHours = sumH(lastWs, lastSameDay) // same days last week
-  const delta = hours - lastHours
-
-  const weekSessions = data.sessions.filter((s) => s.date >= wsIso && s.date <= weIso && !s.skipped)
-  const sessionsDone = weekSessions.filter((s) => sessionState(s, now) === 'done').length
-  const tasksDone = data.tasks.filter((t) => {
-    if (!t.done || !t.completedAt) return false
-    const iso = toISODate(new Date(t.completedAt))
-    return iso >= wsIso && iso <= weIso
-  }).length
-  const weekDrills = data.drills.filter((d) => {
-    const iso = toISODate(new Date(d.date))
-    return iso >= wsIso && iso <= weIso
-  })
-  const avg = weekDrills.length ? weekDrills.reduce((n, d) => n + d.score, 0) / weekDrills.length : null
-  const best = data.drills.reduce((m, d) => Math.max(m, d.score), 0)
-  const gb = bookStats(GREEN_BOOK, data.books[GREEN_BOOK.id])
-  const s = streak(data.sessions, now)
-  const daysLeft = differenceInCalendarDays(we, now)
-
-  const goal = data.profile.weeklyGoalHours
-  const rows: { label: string; value: string; caption?: string; to: string; progress?: number }[] = [
-    {
-      label: 'Study time',
-      // The weekly goal lives here (it used to be duplicated in the page header).
-      value: goal ? `${fmtH(+hours.toFixed(1))} / ${goal} h` : `${fmtH(+hours.toFixed(1))} h`,
-      progress: goal ? Math.min(1, hours / goal) : undefined,
-      caption: `${delta >= 0 ? '+' : '−'}${fmtH(+Math.abs(delta).toFixed(1))} vs last week`,
-      to: '/calendar?view=month',
-    },
-    { label: 'Sessions done', value: `${sessionsDone} / ${weekSessions.length}`, caption: daysLeft ? `${pluralize(daysLeft, 'day')} left` : 'last day', to: '/calendar?view=week' },
-    { label: 'Tasks completed', value: String(tasksDone), to: '/tasks?filter=completed' },
-    { label: 'Drill average', value: avg === null ? '—' : avg.toFixed(1), caption: best ? `best ${best}` : 'no runs yet', to: '/training' },
-    { label: 'Green Book', value: `${gb.solved} / ${gb.total}`, caption: 'sections solved', to: '/library' },
-    { label: 'Streak', value: pluralize(s, 'day'), to: '/calendar?view=month' },
-  ]
-
-  return (
-    <Card className="flex min-w-0 flex-col gap-2 lg:col-span-2 xl:col-span-1">
-      <CardTitle title="This week" />
-      <dl className="grid grid-cols-1 sm:grid-cols-2 sm:gap-x-8 xl:grid-cols-1">
-        {rows.map((r) => (
-          <Link key={r.label} to={r.to} className="flex items-center justify-between gap-3 border-b border-border py-3.5 hover:bg-subtle/60">
-            <dt className="text-[13px] text-txt-secondary">{r.label}</dt>
-            <dd className="flex flex-col items-end text-right">
-              <span className="tabular block text-[15px] font-medium">{r.value}</span>
-              {r.progress !== undefined && (
-                <span
-                  className="my-1 block h-1 w-24 overflow-hidden rounded-full bg-royal-50"
-                  role="progressbar"
-                  aria-label="Weekly goal"
-                  aria-valuenow={Math.round(r.progress * 100)}
-                  aria-valuemin={0}
-                  aria-valuemax={100}
-                >
-                  <span className="block h-full rounded-full bg-royal" style={{ width: `${r.progress * 100}%` }} />
-                </span>
-              )}
-              {r.caption && <span className="block text-xs text-txt-tertiary">{r.caption}</span>}
-            </dd>
-          </Link>
-        ))}
-      </dl>
+      {more > 0 && (
+        <Link to="/tasks?filter=upcoming" className="mt-auto self-start text-[13px] text-txt-secondary hover:text-ink">
+          +{more} more in Tasks
+        </Link>
+      )}
     </Card>
   )
 }
