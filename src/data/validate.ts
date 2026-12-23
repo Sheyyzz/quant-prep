@@ -1,6 +1,6 @@
 import { isHHmm, isISODate } from '@/lib/dates'
 import { normalizeAppData, isAutoProgress } from './normalize'
-import { SCHEMA_VERSION, TRACKS, type AppData } from './types'
+import { NEETCODE_TOTAL, SCHEMA_VERSION, TRACKS, type AppData } from './types'
 
 export type ValidationResult = { ok: true; data: AppData } | { ok: false; error: string }
 
@@ -34,6 +34,16 @@ function validateBooks(books: unknown): string | null {
     }
   }
   return null
+}
+
+/** `neetcode` is optional (added later); when present it must be [{ date, solved }]. */
+function validateNeetcode(list: unknown): string | null {
+  if (list === undefined) return null
+  if (!Array.isArray(list)) return '"neetcode" must be an array'
+  const bad = list.findIndex(
+    (e) => !isObj(e) || !isStr(e.date) || Number.isNaN(Date.parse(e.date)) || !Number.isInteger(e.solved) || (e.solved as number) < 0 || (e.solved as number) > NEETCODE_TOTAL,
+  )
+  return bad === -1 ? null : `"neetcode[${bad}]" is invalid`
 }
 
 /** Validates an imported JSON export: schema 2, or schema 1 (its journal is migrated to sessions). */
@@ -87,6 +97,7 @@ export function validateAppData(input: unknown): ValidationResult {
         (m.autoProgress === undefined || isAutoProgress(m.autoProgress)),
     ),
     validateBooks(input.books),
+    validateNeetcode(input.neetcode),
   ].filter(Boolean)
   if (errors.length) return { ok: false, error: errors[0] as string }
 

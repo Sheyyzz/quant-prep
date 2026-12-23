@@ -13,6 +13,8 @@ export interface DataContextValue {
   setCollection<K extends CollectionKey>(key: K, items: AppData[K]): void
   /** Updates one book's reading progress (created empty if missing). */
   setBookProgress(bookId: string, update: (p: BookProgress) => BookProgress): void
+  /** Records the NeetCode 150 solved count (an update the same day replaces that day's entry). */
+  logNeetcode(solved: number): void
   replaceAll(data: AppData): void
   loadDemo(): void
   /** Wipes all data, including PDFs stored in IndexedDB, and reopens onboarding. */

@@ -46,7 +46,7 @@ export interface Session {
   source?: SessionSource
 }
 
-export type SessionSource = 'migrated' | 'reading' | 'timer'
+export type SessionSource = 'migrated' | 'reading' | 'timer' | 'neetcode'
 
 export interface Task {
   id: string
@@ -88,10 +88,11 @@ export type DrillSource = 'builtin' | 'zetamac'
 /**
  * How a milestone can complete itself (it can always be checked by hand too).
  * - 'book:<bookId>': done when 100% of the book's TOC sections are solved
+ * - 'neetcode:<n>': done when at least n NeetCode 150 problems are logged as solved
  * - 'zetamac:<n>': n < 50 → best score ≥ n on any run; n ≥ 50 → 5 runs in a row ≥ n
  *   (built-in or logged zetamac.com scores). Legacy 'zetamac50' = 'zetamac:50'.
  */
-export type AutoProgress = 'none' | 'zetamac50' | `zetamac:${number}` | `book:${string}`
+export type AutoProgress = 'none' | 'zetamac50' | `zetamac:${number}` | `neetcode:${number}` | `book:${string}`
 
 export interface Milestone {
   id: string
@@ -122,6 +123,17 @@ export interface BookProgress {
   readingSeconds: number
 }
 
+/**
+ * One update of the NeetCode 150 solved count, typed in by hand (neetcode.io's progress can't be read
+ * from another origin). The latest entry is the current count.
+ */
+export interface NeetcodeEntry {
+  date: string // ISO datetime
+  solved: number
+}
+
+export const NEETCODE_TOTAL = 150
+
 export const SCHEMA_VERSION = 2
 
 export interface AppData {
@@ -134,9 +146,11 @@ export interface AppData {
   milestones: Milestone[]
   /** Keyed by book id, e.g. 'green-book'. */
   books: Record<string, BookProgress>
+  /** NeetCode 150 solved-count history, oldest first. */
+  neetcode: NeetcodeEntry[]
 }
 
-export type CollectionKey = Exclude<keyof AppData, 'version' | 'profile' | 'books'>
+export type CollectionKey = Exclude<keyof AppData, 'version' | 'profile' | 'books' | 'neetcode'>
 export const DATA_KEYS: (keyof AppData)[] = [
   'version',
   'profile',
@@ -146,4 +160,5 @@ export const DATA_KEYS: (keyof AppData)[] = [
   'drills',
   'milestones',
   'books',
+  'neetcode',
 ]

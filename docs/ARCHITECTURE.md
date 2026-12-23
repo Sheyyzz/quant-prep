@@ -27,6 +27,7 @@ quant-prep/
 │   │   ├── DataProvider.tsx    ← React context: state + persistence
 │   │   ├── validate.ts         ← import validation (version 1 or 2)
 │   │   ├── normalize.ts        ← defaults + v1 → v2 migration (logs → sessions)
+│   │   ├── activity.ts         ← active-time timer + study blocks → calendar sessions
 │   │   ├── live.ts             ← “Start now” live session (useLiveSession)
 │   │   └── hooks.ts            ← useData(), useProfile(), useSubjects()
 │   ├── components/
@@ -42,6 +43,7 @@ quant-prep/
 │       ├── Calendar.tsx
 │       ├── Tasks.tsx
 │       ├── Training.tsx        ← Zetamac-style mental math
+│       ├── NeetCode.tsx        ← neetcode.io in an iframe + solved counter
 │       ├── Library.tsx         ← Green Book reader
 │       ├── Roadmap.tsx
 │       └── Settings.tsx        ← profile, JSON export/import, reset
@@ -60,16 +62,17 @@ interface Subject   { id: string; name: string; color: string }      // Probabil
 interface Session   { id; title; date: ISODate; start: HHmm; end: HHmm; subjectId; notes?;
                       taskId?: string;                 // the task it works on
                       skipped?: boolean;               // "Didn't do it": counts 0
-                      source?: 'migrated' | 'reading' | 'timer' }
+                      source?: 'migrated' | 'reading' | 'timer' | 'neetcode' }
 interface Task      { id; title; subjectId?; dueDate?: ISODate;  // priority was removed; stored values are dropped on load
                       done: boolean; createdAt: string; completedAt?: string; estimateMin?: number }
 interface DrillScore{ id; date: string /* ISO datetime */; score: number; durationSec: number;
                       ops?: string[]; source?: 'builtin' | 'zetamac'; opStats?: { op; count; avgSec }[] }
 interface Milestone { id; title; description?; month: 'yyyy-MM'; tracks: Track[] /* [] = all */;
                       order: number; done: boolean; doneAt?: string; targetDate?: ISODate;
-                      autoProgress?: 'none' | `zetamac:${number}` | `book:${string}` }
+                      autoProgress?: 'none' | `zetamac:${number}` | `neetcode:${number}` | `book:${string}` }
 interface BookProgress { lastPdfPage: number; currentProblemId?: string; readingSeconds: number;
                          statuses: { problemId; status: 'todo'|'solved'|'review'|'skipped'; updatedAt }[] }
+interface NeetcodeEntry { date: string /* ISO datetime */; solved: number /* 0–150 */ }
 
 interface AppData {
   version: 2
@@ -80,6 +83,7 @@ interface AppData {
   drills: DrillScore[]
   milestones: Milestone[]
   books: Record<string, BookProgress>   // keyed by book id ('green-book')
+  neetcode: NeetcodeEntry[]            // solved-count history, latest = current; same-day updates replace
 }
 ```
 
@@ -115,6 +119,8 @@ interface StorageAdapter {
   (`quant-prep:ui:live-session`), so a closed tab just leaves the default end.
 - **Reading**: active reading blocks of ≥ 5 min in the Library create or extend (gap < 10 min) a past
   `source: 'reading'` session “Reading · Green Book”. Drill runs do not create sessions.
+- **NeetCode practice**: same rules (`src/data/activity.ts`) on the NeetCode tab while it is visible and
+  active (window focused, or focus inside the iframe): `source: 'neetcode'` session “NeetCode practice”, subject C++.
 - **Migration v1 → v2** (`normalize.ts`, on load and on import): logs with `sessionId` are dropped;
   others become past sessions stacked from 18:00 on their date (`source: 'migrated'`); `missed` → `skipped`.
 
@@ -131,4 +137,5 @@ Figma (all desktop screens, dialogs, states, components): https://www.figma.com/
 - Position detection: `printedPage = pdfPage - pdfPageOffset` → chapter/section = last entry with
   `page <= printedPage`; problems on the page = those starting on it plus the one started before it.
 - Milestones with `autoProgress` are checked by `<AutoMilestones />` when their condition becomes met
-  (`book:<id>` at 100% solved, `zetamac50` after 5 runs in a row ≥ 50).
+  (`book:<id>` at 100% solved, `zetamac:50` after 5 runs in a row ≥ 50, `neetcode:<n>` when the latest
+  NeetCode entry is ≥ n). Only the not met → met transition checks a milestone, so it can still be unchecked by hand.

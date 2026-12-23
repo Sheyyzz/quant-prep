@@ -1,4 +1,3 @@
-import { startOfDay } from 'date-fns'
 import { useCallback, useEffect, useMemo, useRef, useState, type DragEvent } from 'react'
 import { AlertTriangle, BookOpen, ChevronRight, FileUp, Lock, Maximize, Minimize, PanelRightClose, PanelRightOpen, Trash2 } from 'lucide-react'
 import { ConfirmDialog } from '@/components/ConfirmDialog'
@@ -19,53 +18,19 @@ import {
   toPdf,
   type Status,
 } from '@/data/books'
+import { useActiveTimer, useStudyBlocks } from '@/data/activity'
 import { useData } from '@/data/hooks'
 import type { BookProgress } from '@/data/types'
-import { minutesOf, toISODate } from '@/lib/dates'
-import { hhmmOf, sessionDate } from '@/lib/time'
 import { BOOK_PDF_KEY, deleteFile, getFile, putFile } from '@/lib/idb'
-import { cn, uid } from '@/lib/utils'
+import { cn } from '@/lib/utils'
 
 const book = GREEN_BOOK
 const MAX_PDF_BYTES = 300 * 1024 * 1024
-const READING_MIN_SEC = 5 * 60
-const READING_GAP_MIN = 10
 
 type PdfState = { kind: 'loading' } | { kind: 'none' } | { kind: 'ready'; blob: Blob } | { kind: 'error'; message: string }
 
-/**
- * Counts active reading time: the PDF is open, the tab is visible and the window focused.
- * Flushes to storage every 30 s and when leaving.
- */
-function useReadingTimer(active: boolean, flush: (seconds: number) => void) {
-  const [session, setSession] = useState(0)
-  const pending = useRef(0)
-  const flushRef = useRef(flush)
-  flushRef.current = flush
-
-  useEffect(() => {
-    if (!active) return
-    const t = window.setInterval(() => {
-      if (document.visibilityState !== 'visible' || !document.hasFocus()) return
-      pending.current++
-      setSession((s) => s + 1)
-      if (pending.current >= 30) {
-        flushRef.current(pending.current)
-        pending.current = 0
-      }
-    }, 1000)
-    return () => {
-      window.clearInterval(t)
-      if (pending.current) flushRef.current(pending.current)
-      pending.current = 0
-    }
-  }, [active])
-
-  return [session, setSession] as const
-}
-
 export default function LibraryPage() {
-  const { data, setBookProgress, upsert } = useData()
+  const { data, setBookProgress } = useData()
   const toast = useToast()
   const progress: BookProgress | undefined = data.books[book.id]
   const [pdf, setPdf] = useState<PdfState>({ kind: 'loading' })
@@ -87,11 +52,9 @@ export default function LibraryPage() {
   const problems = flatProblems(book)
   const current = problems.find((p) => p.id === progress?.currentProblemId)
 
-  // Reading time. Active reading blocks of 5 min or more become (or extend) a past
-  // "Reading · Green Book" session in the calendar; gaps under 10 min are merged.
-  const sessionsRef = useRef(data.sessions)
-  sessionsRef.current = data.sessions
-  const block = useRef<{ id?: string; start: Date; last: Date; active: number } | null>(null)
+  // Reading time: counted while the PDF is open, the tab visible and the window focused.
+  // Active blocks of 5 min or more become (or extend) a past "Reading · Green Book" session
+  // in the calendar; gaps under 10 min are merged.
   const subjectFor = useCallback(
     (chapterId?: string) => {
       const id = chapterSubject(book.id, chapterId)
@@ -101,49 +64,15 @@ export default function LibraryPage() {
   )
   const chapterRef = useRef<string | undefined>(undefined)
   chapterRef.current = loc.chapter?.id
+  const recordBlock = useStudyBlocks({ source: 'reading', title: 'Reading · Green Book', subjectId: () => subjectFor(chapterRef.current) })
   const flushReading = useCallback(
     (seconds: number) => {
       setBookProgress(book.id, (p) => ({ ...p, readingSeconds: p.readingSeconds + seconds }))
-      const now = new Date()
-      const b = block.current
-      if (!b || now.getTime() - b.last.getTime() > (READING_GAP_MIN * 60 + seconds) * 1000 || toISODate(b.start) !== toISODate(now)) {
-        const start = new Date(Math.max(now.getTime() - seconds * 1000, startOfDay(now).getTime()))
-        block.current = { start, last: now, active: seconds }
-      } else {
-        b.last = now
-        b.active += seconds
-      }
-      const cur = block.current!
-      if (cur.active < READING_MIN_SEC) return
-      const subjectId = subjectFor(chapterRef.current)
-      if (!subjectId) return
-      const date = toISODate(cur.start)
-      if (!cur.id) {
-        // Extend a reading session that ended less than 10 min before this block started.
-        const startMin = minutesOf(hhmmOf(cur.start))
-        const prev = sessionsRef.current.find(
-          (s) => s.source === 'reading' && s.date === date && !s.skipped && startMin - minutesOf(s.end) >= -1 && startMin - minutesOf(s.end) < READING_GAP_MIN,
-        )
-        if (prev) {
-          cur.id = prev.id
-          cur.start = sessionDate(prev.date, prev.start)
-        } else cur.id = uid('s-')
-      }
-      const existing = sessionsRef.current.find((s) => s.id === cur.id)
-      upsert('sessions', {
-        id: cur.id,
-        title: existing?.title ?? 'Reading · Green Book',
-        date,
-        start: hhmmOf(cur.start),
-        end: hhmmOf(now),
-        subjectId: existing?.subjectId ?? subjectId,
-        notes: existing?.notes,
-        source: 'reading',
-      })
+      recordBlock(seconds)
     },
-    [setBookProgress, subjectFor, upsert],
+    [recordBlock, setBookProgress],
   )
-  useReadingTimer(pdf.kind === 'ready', flushReading)
+  useActiveTimer(pdf.kind === 'ready', () => document.visibilityState === 'visible' && document.hasFocus(), flushReading)
 
   // Position tracking
   const saveTimer = useRef<number | undefined>(undefined)

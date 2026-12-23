@@ -8,6 +8,7 @@ const CalendarPage = lazy(() => import('./pages/Calendar'))
 const TasksPage = lazy(() => import('./pages/Tasks'))
 const TrainingPage = lazy(() => import('./pages/Training'))
 const RoadmapPage = lazy(() => import('./pages/Roadmap'))
+const NeetCodePage = lazy(() => import('./pages/NeetCode'))
 const LibraryPage = lazy(() => import('./pages/Library'))
 const SettingsPage = lazy(() => import('./pages/Settings'))
 
@@ -25,6 +26,7 @@ export default function App() {
             ['calendar', CalendarPage],
             ['tasks', TasksPage],
             ['training', TrainingPage],
+            ['neetcode', NeetCodePage],
             ['library', LibraryPage],
             ['roadmap', RoadmapPage],
             ['settings', SettingsPage],
