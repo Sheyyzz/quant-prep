@@ -1,5 +1,6 @@
+import { startOfDay } from 'date-fns'
 import { useCallback, useEffect, useMemo, useRef, useState, type DragEvent } from 'react'
-import { AlertTriangle, BookOpen, ChevronRight, Clock, FileUp, Lock, Maximize, Minimize, PanelRightClose, PanelRightOpen, Trash2 } from 'lucide-react'
+import { AlertTriangle, BookOpen, ChevronRight, FileUp, Lock, Maximize, Minimize, PanelRightClose, PanelRightOpen, Trash2 } from 'lucide-react'
 import { ConfirmDialog } from '@/components/ConfirmDialog'
 import { BookToc, StatusIcon } from '@/components/library/BookToc'
 import { PdfViewer } from '@/components/library/PdfViewer'
@@ -20,12 +21,15 @@ import {
 } from '@/data/books'
 import { useData } from '@/data/hooks'
 import type { BookProgress } from '@/data/types'
-import { formatMinutes, todayISO } from '@/lib/dates'
+import { minutesOf, toISODate } from '@/lib/dates'
+import { hhmmOf, sessionDate } from '@/lib/time'
 import { BOOK_PDF_KEY, deleteFile, getFile, putFile } from '@/lib/idb'
 import { cn, uid } from '@/lib/utils'
 
 const book = GREEN_BOOK
 const MAX_PDF_BYTES = 300 * 1024 * 1024
+const READING_MIN_SEC = 5 * 60
+const READING_GAP_MIN = 10
 
 type PdfState = { kind: 'loading' } | { kind: 'none' } | { kind: 'ready'; blob: Blob } | { kind: 'error'; message: string }
 
@@ -83,10 +87,11 @@ export default function LibraryPage() {
   const problems = flatProblems(book)
   const current = problems.find((p) => p.id === progress?.currentProblemId)
 
-  // Reading time + "log it in the journal"
-  const [session, setSession] = useReadingTimer(pdf.kind === 'ready', (s) =>
-    setBookProgress(book.id, (p) => ({ ...p, readingSeconds: p.readingSeconds + s })),
-  )
+  // Reading time. Active reading blocks of 5 min or more become (or extend) a past
+  // "Reading · Green Book" session in the calendar; gaps under 10 min are merged.
+  const sessionsRef = useRef(data.sessions)
+  sessionsRef.current = data.sessions
+  const block = useRef<{ id?: string; start: Date; last: Date; active: number } | null>(null)
   const subjectFor = useCallback(
     (chapterId?: string) => {
       const id = chapterSubject(book.id, chapterId)
@@ -94,34 +99,51 @@ export default function LibraryPage() {
     },
     [data.subjects],
   )
-  const logReading = useCallback(
-    (minutes: number, chapterId?: string) => {
-      const subjectId = subjectFor(chapterId)
-      if (!subjectId || minutes < 1) return
-      const ch = book.chapters.find((c) => c.id === chapterId)
-      upsert('logs', { id: uid('l-'), date: todayISO(), minutes, subjectId, note: `Green Book${ch ? ` — Ch. ${ch.id} ${ch.title}` : ''}` })
-      toast({ title: 'Reading logged', description: `${formatMinutes(minutes)} added to your journal` })
+  const chapterRef = useRef<string | undefined>(undefined)
+  chapterRef.current = loc.chapter?.id
+  const flushReading = useCallback(
+    (seconds: number) => {
+      setBookProgress(book.id, (p) => ({ ...p, readingSeconds: p.readingSeconds + seconds }))
+      const now = new Date()
+      const b = block.current
+      if (!b || now.getTime() - b.last.getTime() > (READING_GAP_MIN * 60 + seconds) * 1000 || toISODate(b.start) !== toISODate(now)) {
+        const start = new Date(Math.max(now.getTime() - seconds * 1000, startOfDay(now).getTime()))
+        block.current = { start, last: now, active: seconds }
+      } else {
+        b.last = now
+        b.active += seconds
+      }
+      const cur = block.current!
+      if (cur.active < READING_MIN_SEC) return
+      const subjectId = subjectFor(chapterRef.current)
+      if (!subjectId) return
+      const date = toISODate(cur.start)
+      if (!cur.id) {
+        // Extend a reading session that ended less than 10 min before this block started.
+        const startMin = minutesOf(hhmmOf(cur.start))
+        const prev = sessionsRef.current.find(
+          (s) => s.source === 'reading' && s.date === date && !s.skipped && startMin - minutesOf(s.end) >= -1 && startMin - minutesOf(s.end) < READING_GAP_MIN,
+        )
+        if (prev) {
+          cur.id = prev.id
+          cur.start = sessionDate(prev.date, prev.start)
+        } else cur.id = uid('s-')
+      }
+      const existing = sessionsRef.current.find((s) => s.id === cur.id)
+      upsert('sessions', {
+        id: cur.id,
+        title: existing?.title ?? 'Reading · Green Book',
+        date,
+        start: hhmmOf(cur.start),
+        end: hhmmOf(now),
+        subjectId: existing?.subjectId ?? subjectId,
+        notes: existing?.notes,
+        source: 'reading',
+      })
     },
-    [subjectFor, upsert, toast],
+    [setBookProgress, subjectFor, upsert],
   )
-  // On leaving the page, offer to log the session.
-  const leave = useRef({ session, chapterId: loc.chapter?.id, logReading, toast })
-  leave.current = { session, chapterId: loc.chapter?.id, logReading, toast }
-  useEffect(
-    () => () => {
-      const { session, chapterId, logReading, toast } = leave.current
-      const minutes = Math.round(session / 60)
-      if (minutes >= 1)
-        toast({
-          title: `Log ${minutes} min of reading in the Journal?`,
-          description: 'Green Book session',
-          tone: 'info',
-          duration: 12000,
-          action: { label: 'Log', onClick: () => logReading(minutes, chapterId) },
-        })
-    },
-    [],
-  )
+  useReadingTimer(pdf.kind === 'ready', flushReading)
 
   // Position tracking
   const saveTimer = useRef<number | undefined>(undefined)
@@ -171,8 +193,6 @@ export default function LibraryPage() {
       if (fileRef.current) fileRef.current.value = ''
     }
   }
-
-  const minutesSession = Math.floor(session / 60)
 
   // Focus mode (hides the title and the table of contents) is remembered per browser.
   const [focus, setFocus] = useState(() => {
@@ -258,19 +278,6 @@ export default function LibraryPage() {
               onError={(message) => setPdf({ kind: 'error', message })}
               toolbarExtra={
                 <>
-                  {minutesSession >= 1 && (
-                    <Button
-                      variant="secondary"
-                      size="sm"
-                      className="mr-1"
-                      onClick={() => {
-                        logReading(minutesSession, loc.chapter?.id)
-                        setSession((s) => s - minutesSession * 60)
-                      }}
-                    >
-                      <Clock /> Log {minutesSession} min
-                    </Button>
-                  )}
                   {!fullscreen && (
                     <Button
                       variant="ghost"

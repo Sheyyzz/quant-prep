@@ -29,6 +29,10 @@ export interface Subject {
   color: string
 }
 
+/**
+ * A block of study time in the calendar. The calendar is the journal: time spent is derived from
+ * sessions (whatever part of a session lies in the past counts as done), never stored separately.
+ */
 export interface Session {
   id: string
   title: string
@@ -37,7 +41,15 @@ export interface Session {
   end: HHmm
   subjectId: string
   notes?: string
+  /** Task this session works on. */
+  taskId?: string
+  /** "Didn't do it": excluded from every time stat. */
+  skipped?: boolean
+  /** Where it came from when not planned by hand. */
+  source?: SessionSource
 }
+
+export type SessionSource = 'migrated' | 'reading' | 'timer'
 
 export interface Task {
   id: string
@@ -48,15 +60,17 @@ export interface Task {
   done: boolean
   createdAt: string
   completedAt?: string
+  /** Optional estimate, compared with the time of its linked sessions. */
+  estimateMin?: number
 }
 
-export interface LogEntry {
+/** Schema v1 journal entry — only read by the migration to v2. */
+export interface LegacyLogEntry {
   id: string
   date: ISODate
   minutes: number
   subjectId: string
   note?: string
-  /** Set when the entry logs a planned calendar session. */
   sessionId?: string
 }
 
@@ -78,9 +92,10 @@ export type DrillSource = 'builtin' | 'zetamac'
 /**
  * How a milestone can complete itself (it can always be checked by hand too).
  * - 'book:<bookId>': done when 100% of the book's TOC sections are solved
- * - 'zetamac50': done after 5 runs in a row ≥ 50 (built-in or logged zetamac.com scores)
+ * - 'zetamac:<n>': n < 50 → best score ≥ n on any run; n ≥ 50 → 5 runs in a row ≥ n
+ *   (built-in or logged zetamac.com scores). Legacy 'zetamac50' = 'zetamac:50'.
  */
-export type AutoProgress = 'none' | 'zetamac50' | `book:${string}`
+export type AutoProgress = 'none' | 'zetamac50' | `zetamac:${number}` | `book:${string}`
 
 export interface Milestone {
   id: string
@@ -111,13 +126,14 @@ export interface BookProgress {
   readingSeconds: number
 }
 
+export const SCHEMA_VERSION = 2
+
 export interface AppData {
-  version: 1
+  version: 2
   profile: Profile
   subjects: Subject[]
   sessions: Session[]
   tasks: Task[]
-  logs: LogEntry[]
   drills: DrillScore[]
   milestones: Milestone[]
   /** Keyed by book id, e.g. 'green-book'. */
@@ -131,7 +147,6 @@ export const DATA_KEYS: (keyof AppData)[] = [
   'subjects',
   'sessions',
   'tasks',
-  'logs',
   'drills',
   'milestones',
   'books',

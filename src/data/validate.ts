@@ -1,6 +1,6 @@
 import { isHHmm, isISODate } from '@/lib/dates'
 import { normalizeAppData, isAutoProgress } from './normalize'
-import { TRACKS, type AppData } from './types'
+import { SCHEMA_VERSION, TRACKS, type AppData } from './types'
 
 export type ValidationResult = { ok: true; data: AppData } | { ok: false; error: string }
 
@@ -36,10 +36,11 @@ function validateBooks(books: unknown): string | null {
   return null
 }
 
-/** Validates an imported JSON export (version 1). */
+/** Validates an imported JSON export: schema 2, or schema 1 (its journal is migrated to sessions). */
 export function validateAppData(input: unknown): ValidationResult {
   if (!isObj(input)) return { ok: false, error: 'File is not a JSON object.' }
-  if (input.version !== 1) return { ok: false, error: `Unsupported version: ${String(input.version)} (expected 1).` }
+  if (input.version !== 1 && input.version !== SCHEMA_VERSION)
+    return { ok: false, error: `Unsupported version: ${String(input.version)} (expected 1 or ${SCHEMA_VERSION}).` }
 
   const p = input.profile
   if (!isObj(p) || !isStr(p.name) || !TRACKS.includes(p.track as never) || !isISODate(p.targetDate))
@@ -47,9 +48,31 @@ export function validateAppData(input: unknown): ValidationResult {
 
   const errors = [
     checkArray(input, 'subjects', (s) => isStr(s.name) && isStr(s.color)),
-    checkArray(input, 'sessions', (s) => isStr(s.title) && isISODate(s.date) && isHHmm(s.start) && isHHmm(s.end) && isStr(s.subjectId) && optStr(s.notes)),
-    checkArray(input, 'tasks', (t) => isStr(t.title) && ['low', 'medium', 'high'].includes(t.priority as string) && typeof t.done === 'boolean' && (t.dueDate === undefined || isISODate(t.dueDate))),
-    checkArray(input, 'logs', (l) => isISODate(l.date) && typeof l.minutes === 'number' && l.minutes >= 0 && isStr(l.subjectId)),
+    checkArray(
+      input,
+      'sessions',
+      (s) =>
+        isStr(s.title) &&
+        isISODate(s.date) &&
+        isHHmm(s.start) &&
+        isHHmm(s.end) &&
+        isStr(s.subjectId) &&
+        optStr(s.notes) &&
+        optStr(s.taskId) &&
+        (s.skipped === undefined || typeof s.skipped === 'boolean'),
+    ),
+    checkArray(
+      input,
+      'tasks',
+      (t) =>
+        isStr(t.title) &&
+        ['low', 'medium', 'high'].includes(t.priority as string) &&
+        typeof t.done === 'boolean' &&
+        (t.dueDate === undefined || isISODate(t.dueDate)) &&
+        (t.estimateMin === undefined || (typeof t.estimateMin === 'number' && t.estimateMin >= 0)),
+    ),
+    // v1 journal: optional, migrated into sessions
+    input.logs === undefined ? null : checkArray(input, 'logs', (l) => isISODate(l.date) && typeof l.minutes === 'number' && l.minutes >= 0 && isStr(l.subjectId)),
     checkArray(input, 'drills', (d) => isStr(d.date) && typeof d.score === 'number' && typeof d.durationSec === 'number' && (d.source === undefined || d.source === 'builtin' || d.source === 'zetamac') && (d.opStats === undefined || Array.isArray(d.opStats))),
     checkArray(
       input,

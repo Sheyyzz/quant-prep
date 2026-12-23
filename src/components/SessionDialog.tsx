@@ -37,7 +37,7 @@ export function SessionDialog({
 }
 
 function SessionForm({ initial, onDone }: { initial?: SessionDraft; onDone: () => void }) {
-  const { upsert, remove } = useData()
+  const { data, upsert, remove } = useData()
   const { subjects } = useSubjects()
   const toast = useToast()
   const editing = !!initial?.id
@@ -47,7 +47,18 @@ function SessionForm({ initial, onDone }: { initial?: SessionDraft; onDone: () =
   const [start, setStart] = useState(initial?.start ?? '10:00')
   const [end, setEnd] = useState(initial?.end ?? hhmmFromMinutes(minutesOf(initial?.start ?? '10:00') + 90))
   const [notes, setNotes] = useState(initial?.notes ?? '')
-  const [alsoLog, setAlsoLog] = useState(false)
+  const [skipped, setSkipped] = useState(initial?.skipped ?? false)
+  // A deleted task leaves its sessions unlinked.
+  const [taskId, setTaskId] = useState(initial?.taskId && data.tasks.some((t) => t.id === initial.taskId) ? initial.taskId : '')
+  const tasks = data.tasks.filter((t) => !t.done || t.id === taskId)
+  const pickTask = (id: string) => {
+    const prev = data.tasks.find((t) => t.id === taskId)
+    const t = data.tasks.find((x) => x.id === id)
+    setTaskId(id)
+    if (!t) return
+    if (!title.trim() || title === prev?.title) setTitle(t.title)
+    if (t.subjectId && subjects.some((s) => s.id === t.subjectId)) setSubjectId(t.subjectId)
+  }
   const [errors, setErrors] = useState<Record<string, string>>({})
   const [confirmDelete, setConfirmDelete] = useState(false)
 
@@ -71,18 +82,11 @@ function SessionForm({ initial, onDone }: { initial?: SessionDraft; onDone: () =
       start,
       end,
       notes: notes.trim() || undefined,
+      taskId: taskId || undefined,
+      source: initial?.source,
+      skipped: skipped || undefined,
     }
     upsert('sessions', session)
-    if (alsoLog) {
-      upsert('logs', {
-        id: uid('l-'),
-        date,
-        subjectId,
-        minutes: minutesOf(end) - minutesOf(start),
-        note: session.title,
-        sessionId: session.id,
-      })
-    }
     toast({
       title: editing ? 'Session updated' : 'Session saved',
       description: `${format(fromISODate(date), 'EEE, MMM d')} · ${formatTimeRange(start, end)}`,
@@ -100,6 +104,22 @@ function SessionForm({ initial, onDone }: { initial?: SessionDraft; onDone: () =
         description={editing ? 'Update or remove this study block' : 'Plan a study block in your calendar'}
       />
       <form onSubmit={submit} className="flex flex-col gap-5" noValidate>
+        <Field label="Task (optional)" htmlFor="s-task">
+          <select
+            id="s-task"
+            value={taskId}
+            onChange={(e) => pickTask(e.target.value)}
+            className="h-12 w-full rounded-2xl border border-border bg-subtle px-4 text-[15px] text-ink focus:border-royal focus:bg-white focus:outline-none focus:ring-2 focus:ring-royal/15"
+          >
+            <option value="">No task — free study block</option>
+            {tasks.map((t) => (
+              <option key={t.id} value={t.id}>
+                {t.title}
+                {t.done ? ' (done)' : t.dueDate ? ` · due ${format(fromISODate(t.dueDate), 'MMM d')}` : ''}
+              </option>
+            ))}
+          </select>
+        </Field>
         <Field label="Title" htmlFor="s-title" error={errors.title}>
           <Input
             id="s-title"
@@ -131,10 +151,12 @@ function SessionForm({ initial, onDone }: { initial?: SessionDraft; onDone: () =
         <Field label="Notes" htmlFor="s-notes">
           <Textarea id="s-notes" value={notes} onChange={(e) => setNotes(e.target.value)} placeholder="Problems 5.1 – 5.20, time-box 4 min each" />
         </Field>
-        <label className="flex items-center gap-3 text-xs text-txt-secondary">
-          <Checkbox checked={alsoLog} onCheckedChange={(v) => setAlsoLog(v === true)} />
-          Also log it in the journal (adds the session duration to your hours)
-        </label>
+        {editing && (
+          <label className="flex items-center gap-3 text-xs text-txt-secondary">
+            <Checkbox checked={skipped} onCheckedChange={(v) => setSkipped(v === true)} />
+            Didn't do it — leave it out of my study time
+          </label>
+        )}
         <DialogFooter className={editing ? 'justify-between' : undefined}>
           {editing && (
             <Button variant="danger" onClick={() => setConfirmDelete(true)} className="mr-auto">

@@ -25,20 +25,24 @@ quant-prep/
 │   │   │   ├── localStorage.ts ← LocalStorageAdapter (current)
 │   │   │   └── index.ts        ← picks the adapter (Supabase later)
 │   │   ├── DataProvider.tsx    ← React context: state + persistence
-│   │   ├── validate.ts         ← import validation (version 1)
+│   │   ├── validate.ts         ← import validation (version 1 or 2)
+│   │   ├── normalize.ts        ← defaults + v1 → v2 migration (logs → sessions)
+│   │   ├── live.ts             ← “Start now” live session (useLiveSession)
 │   │   └── hooks.ts            ← useData(), useProfile(), useSubjects()
 │   ├── components/
 │   │   ├── ui/                 ← shadcn/ui primitives (button, card, dialog…)
 │   │   ├── layout/             ← AppShell, Sidebar, MobileNav, Topbar
 │   │   ├── SubjectChip.tsx
-│   │   ├── SessionDialog.tsx   ← create/edit a session (shared by Calendar & Dashboard)
+│   │   ├── SessionDialog.tsx   ← create/edit a session, optional task picker
+│   │   ├── TimeStats.tsx       ← total vs goal, hours by subject, heatmap (Calendar side panel)
+│   │   ├── LivePill.tsx        ← top-bar indicator + Stop for the live session
 │   │   └── PageHeader.tsx
 │   └── pages/
 │       ├── Dashboard.tsx
 │       ├── Calendar.tsx
 │       ├── Tasks.tsx
 │       ├── Training.tsx        ← Zetamac-style mental math
-│       ├── Journal.tsx
+│       ├── Library.tsx         ← Green Book reader
 │       ├── Roadmap.tsx
 │       └── Settings.tsx        ← profile, JSON export/import, reset
 ```
@@ -53,25 +57,26 @@ type HHmm = string      // '14:30'
 interface Profile   { name: string; track: Track; school?: string; targetDate: ISODate;
                       goal?: string; weeklyGoalHours?: number }
 interface Subject   { id: string; name: string; color: string }      // Probability, Mental math, C++…
-interface Session   { id; title; date: ISODate; start: HHmm; end: HHmm; subjectId; notes? }
+interface Session   { id; title; date: ISODate; start: HHmm; end: HHmm; subjectId; notes?;
+                      taskId?: string;                 // the task it works on
+                      skipped?: boolean;               // "Didn't do it": counts 0
+                      source?: 'migrated' | 'reading' | 'timer' }
 interface Task      { id; title; subjectId?; dueDate?: ISODate; priority: 'low'|'medium'|'high';
-                      done: boolean; createdAt: string; completedAt?: string }
-interface LogEntry  { id; date: ISODate; minutes: number; subjectId; note? }   // feeds stats
+                      done: boolean; createdAt: string; completedAt?: string; estimateMin?: number }
 interface DrillScore{ id; date: string /* ISO datetime */; score: number; durationSec: number;
                       ops?: string[]; source?: 'builtin' | 'zetamac'; opStats?: { op; count; avgSec }[] }
 interface Milestone { id; title; description?; month: 'yyyy-MM'; tracks: Track[] /* [] = all */;
                       order: number; done: boolean; doneAt?: string; targetDate?: ISODate;
-                      autoProgress?: 'none' | 'zetamac50' | `book:${string}` }
+                      autoProgress?: 'none' | `zetamac:${number}` | `book:${string}` }
 interface BookProgress { lastPdfPage: number; currentProblemId?: string; readingSeconds: number;
                          statuses: { problemId; status: 'todo'|'solved'|'review'|'skipped'; updatedAt }[] }
 
 interface AppData {
-  version: 1
+  version: 2
   profile: Profile
   subjects: Subject[]
   sessions: Session[]
   tasks: Task[]
-  logs: LogEntry[]
   drills: DrillScore[]
   milestones: Milestone[]
   books: Record<string, BookProgress>   // keyed by book id ('green-book')
@@ -99,8 +104,19 @@ interface StorageAdapter {
 
 - **Today's tasks**: open tasks due today (or overdue).
 - **Completed tasks**: tasks with `done = true`.
-- **Total hours**: sum of `logs.minutes` / 60.
-- **Weekly chart**: hours per day (Mon→Sun) of the current week, from `logs`.
+- **Study time — the calendar is the journal.** Nothing is logged by hand. A non-skipped session
+  counts the part of `[date start, date end]` that lies at or before *now*: past sessions count fully,
+  the current one what has elapsed, future ones 0. One selector, `doneTime(sessions, now, range?)` in
+  `src/lib/time.ts`, returns `{ total, bySession, byDate, bySubject, byTask }` (minutes) and feeds every
+  stat: dashboard week numbers, streak, calendar side panel, task time spent, focus suggestion.
+- **Session state** (`sessionState`): `done` | `current` | `planned` | `skipped`.
+- **Live session** (“▶ Start now”): an ordinary session with `source: 'timer'` and `end` = now + 1 h,
+  pushed forward while the app is open; Stop sets `end` to now. Only its id is kept per browser
+  (`quant-prep:ui:live-session`), so a closed tab just leaves the default end.
+- **Reading**: active reading blocks of ≥ 5 min in the Library create or extend (gap < 10 min) a past
+  `source: 'reading'` session “Reading · Green Book”. Drill runs do not create sessions.
+- **Migration v1 → v2** (`normalize.ts`, on load and on import): logs with `sessionId` are dropped;
+  others become past sessions stacked from 18:00 on their date (`source: 'migrated'`); `missed` → `skipped`.
 
 ## Design
 
