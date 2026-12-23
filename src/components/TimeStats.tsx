@@ -1,4 +1,4 @@
-import { addDays, format, startOfMonth, startOfWeek, endOfMonth, endOfWeek, subWeeks } from 'date-fns'
+import { addDays, format, isSameWeek, startOfMonth, startOfWeek, endOfMonth, endOfWeek, subWeeks } from 'date-fns'
 import { useData, useSubjects } from '@/data/hooks'
 import { formatMinutes, todayISO, toISODate, WEEK_OPTS } from '@/lib/dates'
 import { doneTime, streak } from '@/lib/time'
@@ -26,7 +26,7 @@ export function TimeSummary({ view, anchor, now }: { view: 'month' | 'week'; anc
   return (
     <div className="flex flex-col gap-3 rounded-2xl bg-ink p-4 text-white">
       <div className="flex items-baseline justify-between gap-2">
-        <span className="text-[13px] text-ink-muted">{view === 'week' ? 'This week' : format(anchor, 'MMMM')}</span>
+        <span className="text-[13px] text-ink-muted">{view === 'week' ? (isSameWeek(anchor, now, WEEK_OPTS) ? 'This week' : `Week of ${format(startOfWeek(anchor, WEEK_OPTS), 'MMM d')}`) : format(anchor, 'MMMM yyyy')}</span>
         <span className="text-xs text-ink-muted">Streak · {s} {s === 1 ? 'day' : 'days'}</span>
       </div>
       <p className="tabular text-[28px] font-medium leading-none tracking-[-1px]">

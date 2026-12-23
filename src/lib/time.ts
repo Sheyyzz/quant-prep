@@ -81,3 +81,44 @@ export function hhmmOf(d: Date): string {
 }
 
 export const DAY_END = '23:59'
+
+const DAY_FROM = 8 * 60
+const DAY_TO = 22 * 60
+
+/**
+ * First gap of `duration` minutes between 08:00 and 22:00 that doesn't overlap a non-skipped session,
+ * starting at `from` (rounded up to the next quarter hour) and looking up to `days` days ahead.
+ * With `onlyThatDay`, only `from`'s day is searched; falls back to 18:00 that day.
+ */
+export function nextFreeSlot(
+  sessions: Session[],
+  from: Date,
+  duration = 60,
+  { days = 14, onlyThatDay = false }: { days?: number; onlyThatDay?: boolean } = {},
+): { date: string; start: string; end: string } {
+  for (let i = 0; i < (onlyThatDay ? 1 : days); i++) {
+    const day = new Date(from.getFullYear(), from.getMonth(), from.getDate() + i)
+    const date = toISODate(day)
+    let t = DAY_FROM
+    if (i === 0) {
+      const m = from.getHours() * 60 + from.getMinutes()
+      t = Math.max(t, Math.ceil(m / 15) * 15)
+    }
+    const busy = sessions
+      .filter((s) => s.date === date && !s.skipped)
+      .map((s) => [minutesOf(s.start), minutesOf(s.end)] as const)
+      .sort((a, b) => a[0] - b[0])
+    for (const [s, e] of busy) {
+      if (s - t >= duration) break
+      if (e > t) t = e
+    }
+    if (t + duration <= DAY_TO) return { date, start: hhmm(t), end: hhmm(t + duration) }
+  }
+  const date = toISODate(from)
+  return { date, start: '18:00', end: hhmm(18 * 60 + duration) }
+}
+
+function hhmm(min: number) {
+  const m = Math.min(min, 23 * 60 + 59)
+  return `${String(Math.floor(m / 60)).padStart(2, '0')}:${String(m % 60).padStart(2, '0')}`
+}
