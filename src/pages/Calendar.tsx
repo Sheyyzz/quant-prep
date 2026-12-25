@@ -56,6 +56,11 @@ const SNAP = 15
 const DAY_END = 23 * 60 + 59
 /** Sessions this long or shorter show on one line: “Title · 14:00”. */
 const COMPACT_MIN = 45
+/**
+ * Up to this length a block has two lines: the title, then “11:00–12:00 · Task title”.
+ * Longer blocks show the title (clamped to the lines that fit), the time and a “Task · …” label.
+ */
+const MEDIUM_MIN = 75
 
 const byStart = (a: Session, b: Session) => a.start.localeCompare(b.start)
 
@@ -1029,6 +1034,7 @@ function TimeGrid({
                     const top = topOf(startMin)
                     const height = Math.max(((end - startMin) / 60) * HOUR_H - 4, 22)
                     const compact = end - startMin <= COMPACT_MIN
+                    const medium = !compact && end - startMin <= MEDIUM_MIN
                     const wide = isDay && lanes === 1
                     const locked = live?.id === s.id // the running timer session follows the clock
                     const task = s.taskId ? data.tasks.find((t) => t.id === s.taskId) : undefined
@@ -1036,6 +1042,21 @@ function TimeGrid({
                     const left = Math.max(1, Math.ceil((sessionDate(s.date, s.end).getTime() - now.getTime()) / 60000))
                     const pct = Math.min(100, Math.max(0, ((now.getTime() - sessionDate(s.date, s.start).getTime()) / ((end - startMin) * 60000 || 1)) * 100))
                     const spent = task ? spentByTask.get(task.id) ?? 0 : 0
+                    // Full blocks: as many title lines as fit above the time line and the task label.
+                    const titleLines = Math.max(1, Math.floor((height - 14 - 18 - (task ? 22 : 0) - (wide && s.notes ? 20 : 0)) / 16))
+                    const meta = (
+                      <>
+                        {state === 'done' && (
+                          <>
+                            <Check className="-mt-px mr-1 inline size-3 align-middle" strokeWidth={2.5} aria-hidden />
+                            Done · {range}
+                          </>
+                        )}
+                        {state === 'current' && <>In progress · {formatMinutes(left)} left</>}
+                        {state === 'planned' && range}
+                        {state === 'skipped' && <>Skipped · {range}</>}
+                      </>
+                    )
                     return (
                       <div
                         key={s.id}
@@ -1056,7 +1077,7 @@ function TimeGrid({
                           title={`${s.title} · ${range}${state === 'skipped' ? ' · skipped' : ''} — drag to move, Delete to remove`}
                           className={cn(
                             'relative flex size-full flex-col items-start overflow-hidden rounded-lg border pl-3 pr-2 text-left text-ink transition-[filter] hover:brightness-[.98] focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-royal/40',
-                            compact ? 'justify-center py-0.5' : 'py-1.5',
+                            compact ? 'justify-center py-0.5' : medium ? 'justify-center py-1' : 'py-1.5',
                             locked ? 'cursor-pointer' : 'cursor-grab',
                           )}
                           style={blockStyle(state)}
@@ -1067,21 +1088,26 @@ function TimeGrid({
                               <span className={cn('font-semibold', state === 'skipped' && 'text-txt-tertiary line-through')}>{s.title}</span>
                               <span className="tabular text-txt-secondary"> · {formatTime(s.start)}</span>
                             </span>
+                          ) : medium ? (
+                            <>
+                              <span className={cn('w-full truncate font-semibold leading-4', view === 'week' ? 'text-xs' : 'text-[13px]', state === 'skipped' && 'text-txt-tertiary line-through')}>
+                                {s.title}
+                              </span>
+                              <span data-meta className="tabular mt-0.5 block w-full truncate text-[11px] leading-4 text-txt-secondary">
+                                {meta}
+                                {task && state !== 'skipped' && <span title={`Task · ${task.title}`}> · {task.title}</span>}
+                              </span>
+                            </>
                           ) : (
                             <>
-                              <span className={cn('max-w-full font-semibold leading-4 [hyphens:auto] [overflow-wrap:break-word]', view === 'week' ? 'text-xs' : 'text-[13px]', state === 'skipped' && 'text-txt-tertiary line-through')}>
+                              <span
+                                className={cn('max-w-full overflow-hidden font-semibold leading-4 [hyphens:auto] [overflow-wrap:break-word]', view === 'week' ? 'text-xs' : 'text-[13px]', state === 'skipped' && 'text-txt-tertiary line-through')}
+                                style={{ display: '-webkit-box', WebkitBoxOrient: 'vertical', WebkitLineClamp: titleLines }}
+                              >
                                 {s.title}
                               </span>
                               <span data-meta className="tabular mt-0.5 block max-w-full truncate text-[11px] leading-4 text-txt-secondary">
-                                {state === 'done' && (
-                                  <>
-                                    <Check className="-mt-px mr-1 inline size-3 align-middle" strokeWidth={2.5} aria-hidden />
-                                    Done · {range}
-                                  </>
-                                )}
-                                {state === 'current' && <>In progress · {formatMinutes(left)} left</>}
-                                {state === 'planned' && range}
-                                {state === 'skipped' && <>Skipped · {range}</>}
+                                {meta}
                               </span>
                               {task && (
                                 <span
