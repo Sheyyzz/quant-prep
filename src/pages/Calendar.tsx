@@ -167,9 +167,10 @@ export default function CalendarPage() {
       setCursor(d)
       setSelected(d)
     }
-    if (paramView && VIEWS.includes(paramView as CalendarView)) setView(paramView as CalendarView)
+    // A deep-linked view applies to this visit only; the remembered choice stays.
+    if (paramView && VIEWS.includes(paramView as CalendarView)) setViewState(paramView as CalendarView)
     if (paramDate || paramView) setParams({}, { replace: true })
-  }, [paramDate, paramView, setParams, setView])
+  }, [paramDate, paramView, setParams])
 
   const byDate = useMemo(() => {
     const m = new Map<string, Session[]>()

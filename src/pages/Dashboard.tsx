@@ -1,7 +1,7 @@
 import { useEffect, useMemo, useState, type FormEvent, type ReactNode } from 'react'
 import { Link } from 'react-router-dom'
 import { addDays, differenceInCalendarDays, endOfWeek, format } from 'date-fns'
-import { ArrowRight, BookOpen, Calendar, CalendarPlus, Check, CheckSquare, Clock, Code2, Flame, Play, Plus, Target, Zap } from 'lucide-react'
+import { ArrowRight, BookOpen, Calendar, CalendarPlus, Check, CheckSquare, ChevronLeft, ChevronRight, Clock, Code2, Flame, Play, Plus, Target, Zap } from 'lucide-react'
 import { EmptyState } from '@/components/EmptyState'
 import { Bar, PageHeader, Properties } from '@/components/PageHeader'
 import { SessionDialog, type SessionDraft } from '@/components/SessionDialog'
@@ -14,11 +14,11 @@ import { bookStats, flatProblems, GREEN_BOOK } from '@/data/books'
 import { useData, useSubjects } from '@/data/hooks'
 import { useLiveSession } from '@/data/live'
 import { NEETCODE_TOTAL, type Session, type Task } from '@/data/types'
-import { daysUntil, formatMinutes, formatTime, fromISODate, todayISO, toISODate, WEEK_OPTS } from '@/lib/dates'
+import { daysUntil, formatMinutes, formatTime, formatTimeRange, fromISODate, todayISO, toISODate, WEEK_OPTS } from '@/lib/dates'
 import { BOOK_PDF_KEY, getFile } from '@/lib/idb'
 import { neetcodeSolved } from '@/lib/milestones'
 import { thisWeekStartISO } from '@/lib/stats'
-import { countedMinutes, doneTime, sessionDate, sessionState, streak } from '@/lib/time'
+import { countedMinutes, doneTime, plannedMinutes, sessionDate, sessionState, streak } from '@/lib/time'
 import { cn, pluralize, uid } from '@/lib/utils'
 
 /* ---------- helpers ---------- */
@@ -98,9 +98,9 @@ export default function Dashboard() {
 
       <div className="grid grid-cols-1 gap-10 pt-2 lg:grid-cols-[minmax(0,5fr)_minmax(0,6fr)]">
         <ScheduleCard
-          sessions={todaySessions}
+          sessions={data.sessions}
           now={now}
-          onAdd={() => setSessionDialog({ open: true, initial: { date: today } })}
+          onAdd={(date) => setSessionDialog({ open: true, initial: { date } })}
           onEdit={(s) => setSessionDialog({ open: true, initial: s })}
         />
         <UpcomingTasksCard />
@@ -242,6 +242,15 @@ function relative(mins: number) {
   return `in ${h} h`
 }
 
+/** "Today's schedule", "Tomorrow", "Yesterday" or "Mon, Dec 28". */
+function dayTitle(iso: string, today: string) {
+  const diff = differenceInCalendarDays(fromISODate(iso), fromISODate(today))
+  if (diff === 0) return "Today's schedule"
+  if (diff === 1) return 'Tomorrow'
+  if (diff === -1) return 'Yesterday'
+  return format(fromISODate(iso), 'EEE, MMM d')
+}
+
 function ScheduleCard({
   sessions,
   now,
@@ -250,13 +259,18 @@ function ScheduleCard({
 }: {
   sessions: Session[]
   now: Date
-  onAdd: () => void
+  onAdd: (date: string) => void
   onEdit: (s: Session) => void
 }) {
-  const { upsert } = useData()
+  const { upsert, remove } = useData()
   const { get } = useSubjects()
+  const { start } = useLiveSession()
   const toast = useToast()
-  const sorted = useMemo(() => [...sessions].sort((a, b) => a.start.localeCompare(b.start)), [sessions])
+  const today = toISODate(now)
+  const [day, setDay] = useState(today)
+  const when = day === today ? 'today' : day < today ? 'past' : 'future'
+  const sorted = useMemo(() => sessions.filter((s) => s.date === day).sort((a, b) => a.start.localeCompare(b.start)), [sessions, day])
+  const shift = (n: number) => setDay((d) => toISODate(addDays(fromISODate(d), n)))
 
   const setSkipped = (s: Session, skipped: boolean) => {
     upsert('sessions', { ...s, skipped: skipped || undefined })
@@ -268,16 +282,62 @@ function ScheduleCard({
         action: { label: 'Undo', onClick: () => upsert('sessions', { ...s, skipped: undefined }) },
       })
   }
+  /** Today's planned session → a live session from now (the planned block is replaced). */
+  const startNow = (s: Session) => {
+    const live = start({ title: s.title, subjectId: s.subjectId, taskId: s.taskId })
+    if (!live) return
+    remove('sessions', s.id)
+    toast({ title: 'Session started', description: `${s.title} — press Stop at the top when you finish`, tone: 'info' })
+  }
+  const link = 'text-xs text-txt-tertiary hover:text-ink'
 
   return (
-    <section className="flex min-w-0 flex-col gap-3">
-      <CardTitle title="Today's schedule" link={{ to: '/calendar', label: 'Open calendar' }} />
+    <section className="flex min-w-0 flex-col gap-3" aria-label="Schedule">
+      <div className="flex items-center justify-between gap-3">
+        <div className="flex min-w-0 items-center gap-1.5">
+          <h2 className="truncate text-xl font-semibold tracking-[-0.3px]" data-schedule-title>
+            {dayTitle(day, today)}
+          </h2>
+          <span className="flex shrink-0 items-center">
+            <button
+              type="button"
+              aria-label="Previous day"
+              title="Previous day"
+              onClick={() => shift(-1)}
+              className="grid size-7 place-items-center rounded-md text-txt-secondary hover:bg-hover hover:text-ink"
+            >
+              <ChevronLeft className="size-4" />
+            </button>
+            <button
+              type="button"
+              aria-label="Next day"
+              title="Next day"
+              onClick={() => shift(1)}
+              className="grid size-7 place-items-center rounded-md text-txt-secondary hover:bg-hover hover:text-ink"
+            >
+              <ChevronRight className="size-4" />
+            </button>
+          </span>
+          {day !== today && (
+            <button type="button" onClick={() => setDay(today)} className="shrink-0 rounded-md px-1.5 py-0.5 text-[13px] text-royal hover:bg-royal-50">
+              Today
+            </button>
+          )}
+        </div>
+        <Link to={`/calendar?date=${day}&view=day`} className="shrink-0 text-[13px] text-txt-secondary hover:text-ink">
+          Open calendar
+        </Link>
+      </div>
       {sorted.length === 0 ? (
         <EmptyState
           className="flex-1"
           icon={CalendarPlus}
-          title="Nothing planned today"
-          description="Add a session to see it here. Anything in the calendar that is in the past counts as study time."
+          title={when === 'past' ? 'Nothing logged that day' : when === 'today' ? 'Nothing planned today' : 'Nothing planned yet'}
+          description={
+            when === 'past'
+              ? 'Add the session you did and it counts as study time.'
+              : 'Add a session to see it here. Anything in the calendar that is in the past counts as study time.'
+          }
         />
       ) : (
         <ul className="flex flex-col">
@@ -315,14 +375,14 @@ function ScheduleCard({
                 {state === 'done' ? (
                   <span className="flex shrink-0 flex-col items-end gap-0.5">
                     <Badge tone="success">Done · {formatMinutes(counted)}</Badge>
-                    <button type="button" onClick={() => setSkipped(s, true)} className="text-xs text-txt-tertiary hover:text-ink">
+                    <button type="button" onClick={() => setSkipped(s, true)} className={link}>
                       Didn't do it
                     </button>
                   </span>
                 ) : state === 'current' ? (
                   <span className="flex shrink-0 flex-col items-end gap-0.5">
-                    <Badge tone="accent">Now · {formatMinutes(left)} left</Badge>
-                    <button type="button" onClick={() => setSkipped(s, true)} className="text-xs text-txt-tertiary hover:text-ink">
+                    <Badge tone="accent">In progress · {formatMinutes(left)} left</Badge>
+                    <button type="button" onClick={() => setSkipped(s, true)} className={link}>
                       Didn't do it
                     </button>
                   </span>
@@ -333,16 +393,29 @@ function ScheduleCard({
                       Undo
                     </button>
                   </span>
+                ) : when === 'today' ? (
+                  <span className="flex shrink-0 flex-col items-end gap-0.5">
+                    <span className="text-xs text-txt-secondary">{relative(startsIn)}</span>
+                    <button type="button" onClick={() => startNow(s)} className={cn(link, 'flex items-center gap-1')}>
+                      <Play className="size-3" /> Start now
+                    </button>
+                  </span>
                 ) : (
-                  <span className="shrink-0 text-xs text-txt-secondary">{relative(startsIn)}</span>
+                  <span className="tabular shrink-0 text-xs text-txt-secondary">
+                    {formatTimeRange(s.start, s.end)} · {formatMinutes(plannedMinutes(s))}
+                  </span>
                 )}
               </li>
             )
           })}
         </ul>
       )}
-      <button type="button" onClick={onAdd} className="flex items-center gap-2 self-start rounded-md px-2 py-1 text-[13px] text-txt-tertiary hover:bg-hover hover:text-ink">
-        <Plus className="size-4" /> Add a session
+      <button
+        type="button"
+        onClick={() => onAdd(day)}
+        className="flex items-center gap-2 self-start rounded-md px-2 py-1 text-[13px] text-txt-tertiary hover:bg-hover hover:text-ink"
+      >
+        <Plus className="size-4" /> Add a session{when === 'today' ? '' : ` on ${format(fromISODate(day), 'EEE, MMM d')}`}
       </button>
     </section>
   )
