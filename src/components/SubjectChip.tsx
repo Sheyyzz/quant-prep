@@ -1,11 +1,10 @@
 import type { CSSProperties } from 'react'
 import type { Subject } from '@/data/types'
-import { subjectColors } from '@/lib/colors'
 import { cn } from '@/lib/utils'
 
-/** 7 px subject dot, filled with the subject's gradient. */
+/** 7 px subject dot in the subject's colour. */
 export function SubjectDot({ color, className, style }: { color: string; className?: string; style?: CSSProperties }) {
-  return <span aria-hidden className={cn('inline-block size-[7px] shrink-0 rounded-full', className)} style={{ background: subjectColors(color).gradient, ...style }} />
+  return <span aria-hidden className={cn('inline-block size-[7px] shrink-0 rounded-full', className)} style={{ background: color, ...style }} />
 }
 
 /** Selectable subject chip (session / task dialogs). */

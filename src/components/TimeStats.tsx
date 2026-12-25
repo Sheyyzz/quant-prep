@@ -1,15 +1,11 @@
 import type { ReactNode } from 'react'
 import { Flame, X } from 'lucide-react'
 import { useData, useSubjects } from '@/data/hooks'
-import { subjectColors } from '@/lib/colors'
 import { formatHM, formatMinutes } from '@/lib/dates'
 import { doneTime, goalLabel, streak, type RangeTotals } from '@/lib/time'
 import { cn, pluralize } from '@/lib/utils'
 
-/** The blue → violet gradient of goal bars (Figma “Calendar redesign”). */
-export const GOAL_GRADIENT = 'linear-gradient(90deg, #1F3FD1, #8B5CF6)'
-
-/** Thin goal bar in the blue → violet gradient. */
+/** Thin goal bar (solid blue). */
 export function GoalBar({ value, className, label = 'Goal progress' }: { value: number; className?: string; label?: string }) {
   const pct = Math.max(0, Math.min(100, Math.round(value * 100)))
   return (
@@ -21,14 +17,14 @@ export function GoalBar({ value, className, label = 'Goal progress' }: { value: 
       aria-valuemax={100}
       className={cn('block h-1.5 overflow-hidden rounded-full bg-callout', className)}
     >
-      <span className="block h-full rounded-full" style={{ width: `${pct}%`, background: GOAL_GRADIENT }} />
+      <span className="block h-full rounded-full bg-royal" style={{ width: `${pct}%` }} />
     </span>
   )
 }
 
 /**
  * Calendar side panel: total vs goal for the range (week, day or month), streak, sessions done and
- * hours by subject — one bar per subject, in the subject's gradient.
+ * hours by subject — one bar per subject, in the subject's colour.
  */
 export function CalendarPanel({
   title,
@@ -99,7 +95,7 @@ export function CalendarPanel({
                   <span className="tabular shrink-0 text-txt-secondary">{formatHM(r.m)}</span>
                 </span>
                 <span className="block h-1 overflow-hidden rounded-full bg-callout" aria-hidden>
-                  <span className="block h-full rounded-full" style={{ width: `${(r.m / max) * 100}%`, background: subjectColors(r.sub.color).gradient }} />
+                  <span className="block h-full rounded-full" style={{ width: `${(r.m / max) * 100}%`, background: r.sub.color }} />
                 </span>
               </li>
             ))}

@@ -27,7 +27,6 @@ import { useToast } from '@/components/ui/toast-context'
 import { useData, useSubjects } from '@/data/hooks'
 import { useLiveSession } from '@/data/live'
 import type { Session, Task } from '@/data/types'
-import { subjectColors } from '@/lib/colors'
 import {
   formatClock,
   formatMinutes,
@@ -553,7 +552,7 @@ function MonthGrid({
                       )}
                       style={blockStyle(state)}
                     >
-                      <span className="h-3 w-[3px] shrink-0 rounded-full" style={{ background: state === 'skipped' ? '#C7C6C1' : subjectColors(get(s.subjectId).color).gradientY }} />
+                      <span className="h-3 w-[3px] shrink-0 rounded-full" style={{ background: state === 'skipped' ? '#C7C6C1' : get(s.subjectId).color }} />
                       <span className="truncate">{s.title}</span>
                     </button>
                   )
@@ -1027,7 +1026,6 @@ function TimeGrid({
                   )}
                   {placed.map(({ s, lane }) => {
                     const subject = get(s.subjectId)
-                    const colors = subjectColors(subject.color)
                     const state = sessionState(s, now)
                     const startMin = minutesOf(s.start)
                     const end = gesture?.kind === 'resize' && gesture.s.id === s.id ? gesture.end : minutesOf(s.end)
@@ -1082,7 +1080,7 @@ function TimeGrid({
                           )}
                           style={blockStyle(state)}
                         >
-                          <span aria-hidden className="absolute inset-y-0 left-0 w-1" style={{ background: state === 'skipped' ? '#C7C6C1' : colors.gradientY }} />
+                          <span aria-hidden className="absolute inset-y-0 left-0 w-1" style={{ background: state === 'skipped' ? '#C7C6C1' : subject.color }} />
                           {compact ? (
                             <span className="w-full truncate text-[13px] leading-4">
                               <span className={cn('font-semibold', state === 'skipped' && 'text-txt-tertiary line-through')}>{s.title}</span>
@@ -1124,7 +1122,7 @@ function TimeGrid({
                           )}
                           {state === 'current' && (
                             <span aria-hidden data-progress className="absolute inset-x-0 bottom-0 h-[3px] bg-callout">
-                              <span className="block h-full" style={{ width: `${pct}%`, background: colors.gradient }} />
+                              <span className="block h-full" style={{ width: `${pct}%`, background: subject.color }} />
                             </span>
                           )}
                         </button>
@@ -1161,7 +1159,7 @@ function TimeGrid({
                         height: Math.max(((minutesOf(ghost.s.end) - minutesOf(ghost.s.start)) / 60) * HOUR_H - 4, 22),
                       }}
                     >
-                      <span aria-hidden className="absolute inset-y-0 left-0 w-1" style={{ background: subjectColors(get(ghost.s.subjectId).color).gradientY }} />
+                      <span aria-hidden className="absolute inset-y-0 left-0 w-1" style={{ background: get(ghost.s.subjectId).color }} />
                       <span className="truncate text-[13px] font-semibold">{ghost.s.title}</span>
                       <span className="tabular truncate text-[11px] text-txt-secondary">
                         {formatTimeRange(hhmmFromMinutes(ghost.start), hhmmFromMinutes(ghost.start + minutesOf(ghost.s.end) - minutesOf(ghost.s.start)))}

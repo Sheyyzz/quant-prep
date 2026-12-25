@@ -92,19 +92,3 @@ export function weekRangeLabel(anchor: Date): string {
 export function daysUntil(target: ISODate, from = new Date()): number {
   return Math.max(0, differenceInCalendarDays(fromISODate(target), from))
 }
-
-/** "9" → "09:00", "930" → "09:30", "15h30" / "15.30" → "15:30"; anything else is returned as typed. */
-export function normalizeTime(raw: string): string {
-  const t = raw.trim().replace(/[h.]/i, ':')
-  let m = /^(\d{1,2}):(\d{1,2})$/.exec(t)
-  if (!m) {
-    const digits = /^\d{1,4}$/.test(t) ? t : ''
-    if (digits.length <= 2 && digits) m = ['', digits, '0'] as unknown as RegExpExecArray
-    else if (digits) m = ['', digits.slice(0, -2), digits.slice(-2)] as unknown as RegExpExecArray
-  }
-  if (!m) return raw
-  const h = Number(m[1])
-  const min = Number(m[2])
-  if (h > 23 || min > 59) return raw
-  return `${String(h).padStart(2, '0')}:${String(min).padStart(2, '0')}`
-}
