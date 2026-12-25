@@ -15,7 +15,6 @@ quant-prep/
 │   ├── lib/
 │   │   ├── utils.ts            ← cn(), uid()
 │   │   ├── dates.ts            ← date helpers (ISO yyyy-MM-dd, HH:mm, 24-hour formatting)
-│   │   ├── colors.ts           ← subject colours: neighbour hue, gradients (dots, bars, block stripes)
 │   │   ├── stats.ts            ← derived stats (hours/day, totals, streaks)
 │   │   ├── drill.ts            ← drill problem generator, settings (classic vs practice), best per setting, weakest op
 │   │   └── milestones.ts       ← auto-progress rules (classic runs only for Zetamac)

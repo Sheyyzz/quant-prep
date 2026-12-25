@@ -3,7 +3,6 @@ import { format } from 'date-fns'
 import { Check, Cloud, Download, FileJson, Pencil, Plus, RotateCcw, ShieldCheck, Trash2, Upload, X } from 'lucide-react'
 import { ConfirmDialog } from '@/components/ConfirmDialog'
 import { SubjectTag } from '@/components/SubjectChip'
-import { subjectColors } from '@/lib/colors'
 import { Badge } from '@/components/ui/badge'
 import { Button } from '@/components/ui/button'
 import { Card } from '@/components/ui/card'
@@ -144,7 +143,7 @@ function ColorPicker({ value, onChange }: { value: string; onChange: (c: string)
           aria-label={c}
           onClick={() => onChange(c)}
           className={cn('size-6 rounded-full ring-offset-2 transition', value.toLowerCase() === c.toLowerCase() && 'ring-2 ring-ink')}
-          style={{ background: subjectColors(c).gradient }}
+          style={{ background: c }}
         />
       ))}
       <label
