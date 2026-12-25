@@ -1,4 +1,4 @@
-import { format, parse } from 'date-fns'
+import { addMonths, format, parse } from 'date-fns'
 import { sortMilestones } from '@/data/normalize'
 import type { Milestone } from '@/data/types'
 import { uid } from './utils'
@@ -37,4 +37,17 @@ export function duplicateMilestone(list: Milestone[], m: Milestone): { list: Mil
   const sorted = sortMilestones(list).filter((x) => x.month === m.month)
   const next = sorted[sorted.findIndex((x) => x.id === m.id) + 1]
   return { list: placeMilestone([...list, copy], copy.id, m.month, next?.id), copy }
+}
+
+/**
+ * How far time has run from the start of `month` to the start of `next` (the next month shown,
+ * or the month after): 0 before, 1 after, in between during it. Fills the line between two
+ * month dots on the roadmap.
+ */
+export function monthSpanProgress(month: string, next: string | undefined, now: Date = new Date()): number {
+  const start = parse(`${month}-01`, 'yyyy-MM-dd', new Date())
+  const end = next ? parse(`${next}-01`, 'yyyy-MM-dd', new Date()) : addMonths(start, 1)
+  const span = end.getTime() - start.getTime()
+  if (span <= 0) return now >= end ? 1 : 0
+  return Math.min(1, Math.max(0, (now.getTime() - start.getTime()) / span))
 }

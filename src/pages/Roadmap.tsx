@@ -1,4 +1,4 @@
-import { useMemo, useState, type DragEvent } from 'react'
+import { useEffect, useMemo, useState, type DragEvent } from 'react'
 import { format } from 'date-fns'
 import { ArrowDown, ArrowUp, CalendarPlus, Check, Copy, Flag, GripVertical, Pencil, Plus, RotateCcw, Tags, Trash2, Zap } from 'lucide-react'
 import { ConfirmDialog } from '@/components/ConfirmDialog'
@@ -20,7 +20,7 @@ import { sortMilestones } from '@/data/normalize'
 import type { Milestone, Track } from '@/data/types'
 import { fromISODate } from '@/lib/dates'
 import { AUTO_LABEL, autoState } from '@/lib/milestones'
-import { duplicateMilestone, monthLabel, placeMilestone } from '@/lib/roadmap'
+import { duplicateMilestone, monthLabel, monthSpanProgress, placeMilestone } from '@/lib/roadmap'
 import { cn } from '@/lib/utils'
 
 const MILESTONE_MIME = 'application/x-quant-prep-milestone'
@@ -41,6 +41,16 @@ function TracksLabel({ ids }: { ids: Track[] }) {
       })}
     </span>
   )
+}
+
+/** Re-renders every 10 minutes (month lines, current month). */
+function useNow() {
+  const [now, setNow] = useState(() => new Date())
+  useEffect(() => {
+    const t = window.setInterval(() => setNow(new Date()), 10 * 60_000)
+    return () => window.clearInterval(t)
+  }, [])
+  return now
 }
 
 /** Where a dragged milestone would land: a month, before a given milestone or at the end. */
@@ -69,7 +79,8 @@ export default function RoadmapPage() {
   const pct = visible.length ? Math.round((done / visible.length) * 100) : 0
   // Months with a visible milestone, plus the months kept on purpose (empty ones included).
   const months = [...new Set([...visible.map((m) => m.month), ...data.roadmap.months])].sort()
-  const currentMonth = format(new Date(), 'yyyy-MM')
+  const now = useNow()
+  const currentMonth = format(now, 'yyyy-MM')
   const firstOpen = months.find((m) => visible.some((x) => x.month === m && !x.done))
   const span = months.length ? `${monthLabel(months[0], 'MMMM yyyy')} → ${monthLabel(months[months.length - 1], 'MMMM yyyy')}` : 'No milestones'
 
@@ -219,7 +230,12 @@ export default function RoadmapPage() {
                   onDragOver={editing ? (e) => onDragOver(e, { month }) : undefined}
                   onDrop={editing ? (e) => onDrop(e, { month }) : undefined}
                 >
-                  {!last && <span aria-hidden className={cn('absolute left-[9px] top-6 h-full w-0.5', allDone ? 'bg-royal' : 'bg-border')} />}
+                  {!last && (
+                    // The line to the next month fills up as the month goes by.
+                    <span aria-hidden data-month-line className="absolute left-[9px] top-6 h-[calc(100%-1rem)] w-0.5 overflow-hidden rounded-full bg-border">
+                      <span className="block w-full rounded-full bg-royal transition-[height] duration-700" style={{ height: `${monthSpanProgress(month, months[i + 1], now) * 100}%` }} />
+                    </span>
+                  )}
                   <span
                     aria-hidden
                     className={cn(
