@@ -11,8 +11,8 @@ import { Field } from '@/components/ui/label'
 import { Segmented } from '@/components/ui/tabs'
 import { useToast } from '@/components/ui/toast-context'
 import { SUBJECT_PALETTE } from '@/data/defaults'
-import { useData } from '@/data/hooks'
-import { TRACK_LABEL, TRACKS, type AppData, type Profile, type Subject } from '@/data/types'
+import { useData, useTracks } from '@/data/hooks'
+import { type AppData, type Profile, type Subject } from '@/data/types'
 import { validateAppData } from '@/data/validate'
 import { isISODate } from '@/lib/dates'
 import { cn, initials, uid } from '@/lib/utils'
@@ -50,6 +50,7 @@ function SectionTitle({ title, hint }: { title: string; hint: string }) {
 
 function ProfileCard() {
   const { data, setProfile } = useData()
+  const { tracks, get: getTrack } = useTracks()
   const toast = useToast()
   const [form, setForm] = useState<Profile>(data.profile)
   const [weekly, setWeekly] = useState(String(data.profile.weeklyGoalHours ?? ''))
@@ -80,7 +81,7 @@ function ProfileCard() {
           </div>
           <div>
             <p className="text-lg font-medium">{form.name || 'Your name'}</p>
-            <Badge tone="soft">{TRACK_LABEL[form.track]} track</Badge>
+            <Badge tone="soft">{getTrack(form.track).label} track</Badge>
           </div>
         </div>
         <div className="grid grid-cols-1 gap-3 sm:grid-cols-2">
@@ -100,7 +101,7 @@ function ProfileCard() {
             className="max-w-full self-start overflow-x-auto bg-subtle"
             value={form.track}
             onChange={(track) => set({ track })}
-            options={TRACKS.map((t) => ({ value: t, label: TRACK_LABEL[t] }))}
+            options={tracks.map((t) => ({ value: t.id, label: t.label }))}
           />
         </Field>
         <div className="grid grid-cols-1 gap-3 sm:grid-cols-2">

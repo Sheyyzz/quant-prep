@@ -1,6 +1,6 @@
 import { useEffect, useMemo, useState, type FormEvent } from 'react'
 import { differenceInMinutes, format, parse } from 'date-fns'
-import { ArrowDown, ArrowUp, Check, Flag, Pencil, Plus, RotateCcw, Trash2, Zap } from 'lucide-react'
+import { ArrowDown, ArrowUp, Check, Flag, Pencil, Plus, RotateCcw, Tags, Trash2, Zap } from 'lucide-react'
 import { ConfirmDialog } from '@/components/ConfirmDialog'
 import { EmptyState } from '@/components/EmptyState'
 import { PageHeader } from '@/components/PageHeader'
@@ -13,45 +13,32 @@ import { Field } from '@/components/ui/label'
 import { Segmented } from '@/components/ui/tabs'
 import { useToast } from '@/components/ui/toast-context'
 import { defaultMilestones } from '@/data/defaults'
-import { useData } from '@/data/hooks'
+import { useData, useTracks } from '@/data/hooks'
+import { TracksDialog } from '@/components/roadmap/TracksDialog'
 import { sortMilestones } from '@/data/normalize'
-import { TRACK_LABEL, TRACKS, type AutoProgress, type Milestone, type Track } from '@/data/types'
+import { type AutoProgress, type Milestone, type Track } from '@/data/types'
 import { fromISODate, isISODate } from '@/lib/dates'
 import { AUTO_LABEL, autoState } from '@/lib/milestones'
 import { cn, uid } from '@/lib/utils'
 
-const FOCUS: Record<Track, { label: string; value: string }[]> = {
-  trader: [
-    { label: 'Core', value: 'Probability, mental math, market making' },
-    { label: 'Books', value: 'Green Book, Heard on the Street, Natenberg' },
-    { label: 'Speed', value: 'Zetamac 50+' },
-    { label: 'Practice', value: '10 mock interviews' },
-  ],
-  dev: [
-    { label: 'Core', value: 'C++, data structures, systems & networking' },
-    { label: 'Books', value: 'Effective Modern C++, CLRS (selected chapters)' },
-    { label: 'Practice', value: 'NeetCode 150, low-latency side project' },
-    { label: 'Interviews', value: 'Live coding mocks ×5' },
-  ],
-  researcher: [
-    { label: 'Core', value: 'Probability, statistics, ML, stochastic calculus' },
-    { label: 'Books', value: 'Green Book, Shreve I, ESL' },
-    { label: 'Speed', value: 'Zetamac 50+' },
-    { label: 'Practice', value: 'Kaggle notebook + research write-up' },
-  ],
-  cyber: [
-    { label: 'Core', value: 'Web security, networking, Linux, scripting' },
-    { label: 'Labs', value: 'PortSwigger Web Security Academy' },
-    { label: 'Competitions', value: 'CTFs on CTFtime, write-ups' },
-    { label: 'Practice', value: 'NeetCode 150 + mock interviews' },
-  ],
-}
-
 const monthLabel = (m: string, fmt = 'MMM yyyy') => format(parse(m, 'yyyy-MM', new Date()), fmt)
 
-function tracksLabel(tracks: Track[]) {
-  if (!tracks.length || tracks.length === TRACKS.length) return 'All tracks'
-  return tracks.map((t) => TRACK_LABEL[t]).join(' / ')
+function TracksLabel({ ids }: { ids: Track[] }) {
+  const { tracks, get } = useTracks()
+  if (!ids.length || tracks.every((t) => ids.includes(t.id))) return <>All tracks</>
+  return (
+    <span className="inline-flex flex-wrap items-center gap-x-2 gap-y-0.5">
+      {ids.map((id) => {
+        const t = get(id)
+        return (
+          <span key={id} className="inline-flex items-center gap-1">
+            <span aria-hidden className="size-1.5 rounded-full" style={{ background: t.color }} />
+            {t.label}
+          </span>
+        )
+      })}
+    </span>
+  )
 }
 
 /** Renumbers a month's milestones 0..n in the given order. */
@@ -61,8 +48,12 @@ function renumber(list: Milestone[]): Milestone[] {
 
 export default function RoadmapPage() {
   const { data, upsert, remove, setCollection } = useData()
+  const { tracks, byId: trackById, get: getTrack } = useTracks()
   const toast = useToast()
-  const [track, setTrack] = useState<Track | 'all'>(data.profile.track)
+  const [trackPick, setTrack] = useState<Track | 'all'>(data.profile.track)
+  // A deleted track falls back to “All”.
+  const track: Track | 'all' = trackPick !== 'all' && trackById.has(trackPick) ? trackPick : 'all'
+  const [tracksOpen, setTracksOpen] = useState(false)
   const [editing, setEditing] = useState(false)
   const [dialog, setDialog] = useState<{ open: boolean; initial?: Milestone }>({ open: false })
   const [deleting, setDeleting] = useState<Milestone | null>(null)
@@ -73,6 +64,7 @@ export default function RoadmapPage() {
     () => all.filter((m) => track === 'all' || m.tracks.length === 0 || m.tracks.includes(track)),
     [all, track],
   )
+  const focusTrack = track === 'all' ? (trackById.has(data.profile.track) ? data.profile.track : tracks[0]?.id ?? '') : track
   const done = visible.filter((m) => m.done).length
   const pct = visible.length ? Math.round((done / visible.length) * 100) : 0
   const months = [...new Set(visible.map((m) => m.month))].sort()
@@ -113,7 +105,7 @@ export default function RoadmapPage() {
                 className="max-w-full overflow-x-auto bg-subtle"
                 value={track}
                 onChange={setTrack}
-                options={[{ value: 'all' as const, label: 'All' }, ...TRACKS.map((t) => ({ value: t, label: TRACK_LABEL[t] }))]}
+                options={[{ value: 'all' as const, label: 'All' }, ...tracks.map((t) => ({ value: t.id, label: t.label }))]}
               />
               <Button variant={editing ? 'primary' : 'secondary'} onClick={() => setEditing((e) => !e)} aria-pressed={editing}>
                 {editing ? <Check /> : <Pencil />} {editing ? 'Done' : 'Edit'}
@@ -125,6 +117,9 @@ export default function RoadmapPage() {
           <div className="flex flex-wrap items-center justify-between gap-2 rounded-md bg-callout p-3 pl-4">
             <p className="text-[13px] text-ink">Edit mode — add, edit, reorder or delete milestones.</p>
             <div className="flex flex-wrap gap-2">
+              <Button size="sm" variant="secondary" onClick={() => setTracksOpen(true)}>
+                <Tags /> Tracks
+              </Button>
               <Button size="sm" variant="ghost" className="text-danger hover:bg-danger-soft" onClick={() => setConfirmReset(true)}>
                 <RotateCcw /> Reset to default roadmap
               </Button>
@@ -139,7 +134,7 @@ export default function RoadmapPage() {
             <div className="h-full rounded-full bg-royal transition-[width] duration-500" style={{ width: `${pct}%` }} />
           </div>
           <span className="tabular text-[15px] font-medium">{pct}%</span>
-          <Badge className="hidden sm:inline-flex">Showing: {track === 'all' ? 'all tracks' : `${TRACK_LABEL[track]} track`}</Badge>
+          <Badge className="hidden sm:inline-flex">Showing: {track === 'all' ? 'all tracks' : `${getTrack(track).label} track`}</Badge>
         </div>
 
         {visible.length === 0 ? (
@@ -205,9 +200,9 @@ export default function RoadmapPage() {
       <aside className="flex min-w-0 flex-col gap-6">
         <Countdown target={data.profile.targetDate} />
         <section className="flex flex-col gap-4 rounded-lg bg-subtle p-5">
-          <h2 className="text-[15px] font-semibold">{TRACK_LABEL[track === 'all' ? data.profile.track : track]} track focus</h2>
-          {FOCUS[track === 'all' ? data.profile.track : track].map((f) => (
-            <div key={f.label}>
+          <h2 className="text-[15px] font-semibold">{getTrack(focusTrack).label} track focus</h2>
+          {(data.roadmap.focus[focusTrack] ?? []).map((f) => (
+            <div key={f.id}>
               <p className="text-xs text-txt-secondary">{f.label}</p>
               <p className="text-[13px] font-medium">{f.value}</p>
             </div>
@@ -217,6 +212,7 @@ export default function RoadmapPage() {
           </Button>
         </section>
       </aside>
+      <TracksDialog open={tracksOpen} onOpenChange={setTracksOpen} />
       <MilestoneDialog
         open={dialog.open}
         initial={dialog.initial}
@@ -299,7 +295,9 @@ function MilestoneRow({
       {m.targetDate && !m.done && (
         <span className="hidden shrink-0 text-xs text-txt-secondary md:inline">by {format(fromISODate(m.targetDate), 'MMM d')}</span>
       )}
-      <span className="hidden shrink-0 text-[11px] font-medium uppercase tracking-[0.08em] text-txt-secondary sm:inline">{tracksLabel(m.tracks)}</span>
+      <span className="hidden shrink-0 text-[11px] font-medium uppercase tracking-[0.08em] text-txt-secondary sm:inline">
+        <TracksLabel ids={m.tracks} />
+      </span>
       {!editing && (m.done ? <Badge tone="success">Done</Badge> : <Badge tone="neutral">{monthLabel(m.month, 'MMM')}</Badge>)}
       {editing && (
         <div className="flex shrink-0 items-center">
@@ -377,6 +375,7 @@ const AUTO_OPTIONS: AutoProgress[] = ['none', 'zetamac:35', 'zetamac:50', 'neetc
 
 function MilestoneForm({ initial, defaultTrack, onDone }: { initial?: Milestone; defaultTrack: Track | 'all'; onDone: () => void }) {
   const { data, upsert } = useData()
+  const { tracks: roadmapTracks } = useTracks()
   const toast = useToast()
   const editing = !!initial
   const [title, setTitle] = useState(initial?.title ?? '')
@@ -447,13 +446,14 @@ function MilestoneForm({ initial, defaultTrack, onDone }: { initial?: Milestone;
               <Checkbox checked={allTracks} onCheckedChange={(v) => v === true && setTracks([])} />
               All tracks
             </label>
-            {TRACKS.map((t) => (
-              <label key={t} className="flex items-center gap-2 text-[13px]">
+            {roadmapTracks.map((t) => (
+              <label key={t.id} className="flex items-center gap-2 text-[13px]">
                 <Checkbox
-                  checked={tracks.includes(t)}
-                  onCheckedChange={(v) => setTracks((xs) => (v === true ? [...xs, t] : xs.filter((x) => x !== t)))}
+                  checked={tracks.includes(t.id)}
+                  onCheckedChange={(v) => setTracks((xs) => (v === true ? [...xs, t.id] : xs.filter((x) => x !== t.id)))}
                 />
-                {TRACK_LABEL[t]}
+                <span aria-hidden className="size-2 rounded-full" style={{ background: t.color }} />
+                {t.label}
               </label>
             ))}
           </div>

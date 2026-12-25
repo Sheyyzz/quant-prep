@@ -36,6 +36,7 @@ quant-prep/
 │   │   ├── layout/             ← AppShell, Sidebar, MobileNav, Topbar
 │   │   ├── SubjectChip.tsx     ← SubjectTag (colour bar, used everywhere), SubjectDot, SubjectChip
 │   │   ├── SessionDialog.tsx   ← create/edit a session, optional task picker
+│   │   ├── roadmap/            ← Roadmap editors (tracks, focus, countdowns, templates, milestone dialog)
 │   │   ├── TimeStats.tsx       ← Calendar side panel: total vs goal, streak, hours by subject
 │   │   ├── LivePill.tsx        ← top-bar indicator + Stop for the live session
 │   │   └── PageHeader.tsx
@@ -53,7 +54,7 @@ quant-prep/
 ## Data model
 
 ```ts
-type Track = 'trader' | 'dev' | 'researcher' | 'cyber'
+type Track = string    // a roadmap track id ('trader', 'dev', 'researcher', 'cyber' by default)
 type ISODate = string   // 'yyyy-MM-dd'
 type HHmm = string      // '14:30'
 
@@ -73,6 +74,15 @@ interface DrillScore{ id; date: string /* ISO datetime */; score: number; durati
 interface Milestone { id; title; description?; month: 'yyyy-MM'; tracks: Track[] /* [] = all */;
                       order: number; done: boolean; doneAt?: string; targetDate?: ISODate;
                       autoProgress?: 'none' | `zetamac:${number}` | `neetcode:${number}` | `book:${string}` }
+interface RoadmapConfig {                         // everything on the roadmap page but the milestones
+  tracks: { id; label; color }[]                  // customisable (add, rename, recolour, reorder, delete)
+  focus: Record<Track, { id; label; value }[]>    // focus panel rows per track
+  showFocus: boolean
+  countdowns: { id; title; date: ISODate; subtitle? }[]
+  showCountdowns: boolean
+  months: string[]                                // 'yyyy-MM' kept even with no milestone
+  templates: { id; name; createdAt; tracks; focus; milestones }[]
+}
 interface BookProgress { lastPdfPage: number; currentProblemId?: string; readingSeconds: number;
                          statuses: { problemId; status: 'todo'|'solved'|'review'|'skipped'; updatedAt }[] }
 interface NeetcodeEntry { date: string /* ISO datetime */; solved: number /* 0–150 */ }
@@ -87,6 +97,7 @@ interface AppData {
   milestones: Milestone[]
   books: Record<string, BookProgress>   // keyed by book id ('green-book')
   neetcode: NeetcodeEntry[]            // solved-count history, latest = current; same-day updates replace
+  roadmap: RoadmapConfig               // filled with the defaults when missing (older stores and exports)
 }
 ```
 

@@ -22,7 +22,7 @@ export function DataProvider({ children }: { children: ReactNode }) {
       if (stored) {
         const data = normalizeAppData(stored)
         // Older schema (e.g. v1 journal entries): write the migrated data back once.
-        if (needsMigration(stored as { version?: unknown; logs?: unknown; drills?: unknown })) void storage.replaceAll(data)
+        if (needsMigration(stored as { version?: unknown; logs?: unknown; drills?: unknown; roadmap?: unknown })) void storage.replaceAll(data)
         setData(data)
       } else {
         // Preview with demo data until onboarding decides what to keep.
@@ -99,6 +99,14 @@ export function DataProvider({ children }: { children: ReactNode }) {
           const books = { ...prev.books, [bookId]: update(prev.books[bookId] ?? emptyProgress()) }
           persist('books', books)
           return { ...prev, books }
+        })
+      },
+      setRoadmap(update) {
+        setData((prev) => {
+          if (!prev) return prev
+          const roadmap = update(prev.roadmap)
+          persist('roadmap', roadmap)
+          return { ...prev, roadmap }
         })
       },
       logNeetcode(solved) {

@@ -1,6 +1,6 @@
 import { addDays, startOfWeek, subDays } from 'date-fns'
 import { hhmmFromMinutes, toISODate, WEEK_OPTS } from '@/lib/dates'
-import { SCHEMA_VERSION, type AppData, type DrillRanges, type DrillScore, type Milestone, type NeetcodeEntry, type Profile, type Session, type Subject, type Task } from './types'
+import { SCHEMA_VERSION, type AppData, type FocusItem, type RoadmapConfig, type RoadmapTrack, type DrillRanges, type DrillScore, type Milestone, type NeetcodeEntry, type Profile, type Session, type Subject, type Task } from './types'
 
 export const APPLICATIONS_OPEN: string = '2027-07-01'
 
@@ -31,6 +31,55 @@ export const DEFAULT_PROFILE: Profile = {
   goal: 'Quant Trader internship, summer 2028',
   targetDate: APPLICATIONS_OPEN,
   weeklyGoalHours: 12,
+}
+
+export const DEFAULT_TRACKS: RoadmapTrack[] = [
+  { id: 'trader', label: 'Trader', color: '#1F3FD1' },
+  { id: 'dev', label: 'Dev', color: '#0E8FD6' },
+  { id: 'researcher', label: 'Researcher', color: '#7C3AED' },
+  { id: 'cyber', label: 'Cyber', color: '#E5484D' },
+]
+
+const focusRows = (track: string, rows: [string, string][]): FocusItem[] => rows.map(([label, value], i) => ({ id: `focus-${track}-${i}`, label, value }))
+
+export const DEFAULT_FOCUS: Record<string, FocusItem[]> = {
+  trader: focusRows('trader', [
+    ['Core', 'Probability, mental math, market making'],
+    ['Books', 'Green Book, Heard on the Street, Natenberg'],
+    ['Speed', 'Zetamac 50+'],
+    ['Practice', '10 mock interviews'],
+  ]),
+  dev: focusRows('dev', [
+    ['Core', 'C++, data structures, systems & networking'],
+    ['Books', 'Effective Modern C++, CLRS (selected chapters)'],
+    ['Practice', 'NeetCode 150, low-latency side project'],
+    ['Interviews', 'Live coding mocks ×5'],
+  ]),
+  researcher: focusRows('researcher', [
+    ['Core', 'Probability, statistics, ML, stochastic calculus'],
+    ['Books', 'Green Book, Shreve I, ESL'],
+    ['Speed', 'Zetamac 50+'],
+    ['Practice', 'Kaggle notebook + research write-up'],
+  ]),
+  cyber: focusRows('cyber', [
+    ['Core', 'Web security, networking, Linux, scripting'],
+    ['Labs', 'PortSwigger Web Security Academy'],
+    ['Competitions', 'CTFs on CTFtime, write-ups'],
+    ['Practice', 'NeetCode 150 + mock interviews'],
+  ]),
+}
+
+/** Default roadmap settings: the four tracks, their focus, one countdown to the profile's target date. */
+export function defaultRoadmap(profile: Profile = DEFAULT_PROFILE): RoadmapConfig {
+  return {
+    tracks: DEFAULT_TRACKS.map((t) => ({ ...t })),
+    focus: Object.fromEntries(Object.entries(DEFAULT_FOCUS).map(([k, v]) => [k, v.map((f) => ({ ...f }))])),
+    showFocus: true,
+    countdowns: [{ id: 'cd-applications', title: 'Applications open', date: profile.targetDate, subtitle: 'Summer internships' }],
+    showCountdowns: true,
+    months: [],
+    templates: [],
+  }
 }
 
 type MilestoneSeed = Omit<Milestone, 'done' | 'doneAt' | 'order'>
@@ -76,6 +125,7 @@ export function emptyData(profile: Profile = DEFAULT_PROFILE): AppData {
     milestones: defaultMilestones(),
     books: {},
     neetcode: [],
+    roadmap: defaultRoadmap(profile),
   }
 }
 
@@ -229,5 +279,5 @@ export function demoData(today = new Date(), profile: Profile = DEFAULT_PROFILE)
     return { date: at.toISOString(), solved }
   })
 
-  return { version: SCHEMA_VERSION, profile, subjects: DEFAULT_SUBJECTS.map((s) => ({ ...s })), sessions, tasks, drills, milestones, books, neetcode }
+  return { version: SCHEMA_VERSION, profile, subjects: DEFAULT_SUBJECTS.map((s) => ({ ...s })), sessions, tasks, drills, milestones, books, neetcode, roadmap: defaultRoadmap(profile) }
 }

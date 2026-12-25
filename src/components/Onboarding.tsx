@@ -4,7 +4,7 @@ import { ArrowRight, LayoutGrid, LineChart, Shield, Target, type LucideIcon } fr
 import mark from '@/assets/mark.svg'
 import { APPLICATIONS_OPEN, DEFAULT_PROFILE } from '@/data/defaults'
 import { useData } from '@/data/hooks'
-import { TRACK_LABEL, type Track } from '@/data/types'
+import { TRACK_LABEL, type DefaultTrack } from '@/data/types'
 import { isISODate } from '@/lib/dates'
 import { cn } from '@/lib/utils'
 import { Button } from './ui/button'
@@ -12,7 +12,7 @@ import { Input } from './ui/input'
 import { Field } from './ui/label'
 import { useToast } from './ui/toast-context'
 
-const TRACK_CARDS: { id: Track; icon: LucideIcon; hint: string }[] = [
+const TRACK_CARDS: { id: DefaultTrack; icon: LucideIcon; hint: string }[] = [
   { id: 'trader', icon: LineChart, hint: 'Probability, mental math, market making' },
   { id: 'dev', icon: LayoutGrid, hint: 'C++, algorithms, systems' },
   { id: 'researcher', icon: Target, hint: 'Stats, ML, stochastic calculus' },
@@ -23,7 +23,7 @@ export function Onboarding() {
   const { firstRun, completeOnboarding } = useData()
   const toast = useToast()
   const [name, setName] = useState('')
-  const [track, setTrack] = useState<Track>('trader')
+  const [track, setTrack] = useState<DefaultTrack>('trader')
   const [targetDate, setTargetDate] = useState(APPLICATIONS_OPEN)
   const [weekly, setWeekly] = useState('12')
 

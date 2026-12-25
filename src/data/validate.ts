@@ -1,6 +1,6 @@
 import { isHHmm, isISODate } from '@/lib/dates'
 import { normalizeAppData, isAutoProgress } from './normalize'
-import { NEETCODE_TOTAL, SCHEMA_VERSION, TRACKS, type AppData } from './types'
+import { NEETCODE_TOTAL, SCHEMA_VERSION, type AppData } from './types'
 
 export type ValidationResult = { ok: true; data: AppData } | { ok: false; error: string }
 
@@ -53,7 +53,7 @@ export function validateAppData(input: unknown): ValidationResult {
     return { ok: false, error: `Unsupported version: ${String(input.version)} (expected 1 or ${SCHEMA_VERSION}).` }
 
   const p = input.profile
-  if (!isObj(p) || !isStr(p.name) || !TRACKS.includes(p.track as never) || !isISODate(p.targetDate))
+  if (!isObj(p) || !isStr(p.name) || !isStr(p.track) || !isISODate(p.targetDate))
     return { ok: false, error: '"profile" is missing or invalid.' }
 
   const errors = [
@@ -90,7 +90,9 @@ export function validateAppData(input: unknown): ValidationResult {
         isStr(m.title) &&
         /^\d{4}-\d{2}$/.test(String(m.month)) &&
         Array.isArray(m.tracks) &&
-        m.tracks.every((t) => TRACKS.includes(t as never)) &&
+        m.tracks.every((t) => typeof t === 'string') &&
+        (m.checklist === undefined || Array.isArray(m.checklist)) &&
+        (m.taskIds === undefined || Array.isArray(m.taskIds)) &&
         typeof m.done === 'boolean' &&
         (m.order === undefined || typeof m.order === 'number') &&
         (m.targetDate === undefined || isISODate(m.targetDate)) &&
@@ -98,6 +100,7 @@ export function validateAppData(input: unknown): ValidationResult {
     ),
     validateBooks(input.books),
     validateNeetcode(input.neetcode),
+    input.roadmap === undefined || (isObj(input.roadmap) && (input.roadmap.tracks === undefined || Array.isArray(input.roadmap.tracks))) ? null : 'The roadmap settings are not valid.',
   ].filter(Boolean)
   if (errors.length) return { ok: false, error: errors[0] as string }
 
