@@ -1,4 +1,5 @@
 import * as React from 'react'
+import { normalizeTime } from '@/lib/dates'
 import { cn } from '@/lib/utils'
 
 export const fieldBase =
@@ -38,3 +39,27 @@ export const Select = React.forwardRef<HTMLSelectElement, React.SelectHTMLAttrib
   ),
 )
 Select.displayName = 'Select'
+
+/** 24-hour time field (HH:mm), the same whatever the browser's locale. */
+export const TimeInput = React.forwardRef<
+  HTMLInputElement,
+  Omit<React.InputHTMLAttributes<HTMLInputElement>, 'value' | 'onChange'> & { value: string; onChange: (v: string) => void }
+>(({ className, value, onChange, onBlur, ...props }, ref) => (
+  <input
+    ref={ref}
+    type="text"
+    inputMode="numeric"
+    autoComplete="off"
+    placeholder="09:00"
+    maxLength={5}
+    value={value}
+    onChange={(e) => onChange(e.target.value)}
+    onBlur={(e) => {
+      onChange(normalizeTime(e.target.value))
+      onBlur?.(e)
+    }}
+    className={cn(fieldBase, 'tabular h-9', className)}
+    {...props}
+  />
+))
+TimeInput.displayName = 'TimeInput'

@@ -9,16 +9,17 @@ import {
   format,
   isSameDay,
   isSameMonth,
+  isSameWeek,
   isToday,
   startOfMonth,
   startOfWeek,
 } from 'date-fns'
-import { CalendarPlus, ChevronLeft, ChevronRight, GripVertical, Plus, X } from 'lucide-react'
+import { CalendarPlus, Check, ChevronLeft, ChevronRight, PanelRightClose, PanelRightOpen, Plus, X } from 'lucide-react'
 import { EmptyState } from '@/components/EmptyState'
 import { PageHeader } from '@/components/PageHeader'
 import { SessionDialog, type SessionDraft } from '@/components/SessionDialog'
-import { SubjectDot } from '@/components/SubjectChip'
-import { Heatmap, SubjectBreakdown, TimeSummary } from '@/components/TimeStats'
+import { SubjectDot, SubjectTag } from '@/components/SubjectChip'
+import { CalendarPanel, GoalBar } from '@/components/TimeStats'
 import { Badge } from '@/components/ui/badge'
 import { Button } from '@/components/ui/button'
 import { Segmented } from '@/components/ui/tabs'
@@ -26,8 +27,11 @@ import { useToast } from '@/components/ui/toast-context'
 import { useData, useSubjects } from '@/data/hooks'
 import { useLiveSession } from '@/data/live'
 import type { Session, Task } from '@/data/types'
+import { subjectColors } from '@/lib/colors'
 import {
+  formatClock,
   formatMinutes,
+  formatTime,
   formatTimeRange,
   fromISODate,
   hhmmFromMinutes,
@@ -38,41 +42,77 @@ import {
   weekDays,
   WEEK_OPTS,
 } from '@/lib/dates'
-import { countedMinutes, nextFreeSlot, plannedMinutes, sessionDate, sessionState, type SessionState } from '@/lib/time'
+import { countedMinutes, doneTime, goalLabel, nextFreeSlot, rangeTotals, plannedMinutes, sessionDate, sessionState, type SessionState } from '@/lib/time'
 import { cn, pluralize } from '@/lib/utils'
 
-type View = 'month' | 'week'
+export type CalendarView = 'day' | '5day' | 'week' | 'month'
+const VIEWS: CalendarView[] = ['day', '5day', 'week', 'month']
+const VIEW_KEY = 'quant-prep:ui:calendar-view'
+const PANEL_KEY = 'quant-prep:ui:calendar-panel'
 const TASK_MIME = 'application/x-quant-prep-task'
 const SESSION_MIME = 'application/x-quant-prep-session'
-/** Pointer gestures in the week grid snap to this many minutes. */
+/** Pointer gestures in the time grid snap to this many minutes. */
 const SNAP = 15
 const DAY_END = 23 * 60 + 59
+/** Sessions this long or shorter show on one line: “Title · 14:00”. */
+const COMPACT_MIN = 45
 
 const byStart = (a: Session, b: Session) => a.start.localeCompare(b.start)
 
-function useNow(ms = 60_000) {
+/** Re-renders at every minute boundary. */
+function useNow() {
   const [now, setNow] = useState(() => new Date())
   useEffect(() => {
-    const t = window.setInterval(() => setNow(new Date()), ms)
-    return () => window.clearInterval(t)
-  }, [ms])
+    let t: number
+    const tick = () => {
+      setNow(new Date())
+      t = window.setTimeout(tick, 60_000 - (Date.now() % 60_000) + 50)
+    }
+    t = window.setTimeout(tick, 60_000 - (Date.now() % 60_000) + 50)
+    return () => window.clearTimeout(t)
+  }, [])
   return now
 }
 
-/** Past = solid, future = tinted, current = filled up to now, skipped = muted. */
-/**
- * Prototype A: neutral blocks — past = grey, future = white with a grey edge, current = blue
- * (filled up to now), skipped = faded. The subject shows in the text, not as a colour.
- */
-function blockStyle(s: Session, state: SessionState, _color: string, now: Date): CSSProperties {
-  if (state === 'skipped') return { background: '#F7F7F5', borderColor: '#E9E9E7', boxShadow: 'inset 0 0 0 1px #E9E9E7' }
-  if (state === 'done') return { background: '#F1F1EF', borderColor: '#C7C6C1' }
-  if (state === 'current') {
-    const start = sessionDate(s.date, s.start).getTime()
-    const pct = Math.round(((now.getTime() - start) / (plannedMinutes(s) * 60000 || 1)) * 100)
-    return { background: `linear-gradient(to bottom, #DCE3FB ${pct}%, #EEF1FD ${pct}%)`, borderColor: '#1F3FD1' }
+function readView(): CalendarView {
+  try {
+    const v = localStorage.getItem(VIEW_KEY) as CalendarView | null
+    return v && VIEWS.includes(v) ? v : 'week'
+  } catch {
+    return 'week'
   }
-  return { background: '#FFFFFF', borderColor: '#C7C6C1', boxShadow: 'inset 0 0 0 1px #E9E9E7' }
+}
+function readPanel(): boolean {
+  try {
+    return localStorage.getItem(PANEL_KEY) !== 'closed'
+  } catch {
+    return true
+  }
+}
+
+/** The days a time-grid view shows. 5 days = today − 2 … today + 2 around the cursor. */
+function gridDays(view: CalendarView, cursor: Date): Date[] {
+  if (view === 'day') return [cursor]
+  if (view === '5day') return [-2, -1, 0, 1, 2].map((i) => addDays(cursor, i))
+  return weekDays(cursor)
+}
+
+function rangeLabel(from: Date, to: Date) {
+  if (isSameDay(from, to)) return format(from, 'EEEE, MMM d, yyyy')
+  if (from.getFullYear() !== to.getFullYear()) return `${format(from, 'MMM d, yyyy')} – ${format(to, 'MMM d, yyyy')}`
+  return `${format(from, 'MMM d')} – ${format(to, isSameMonth(from, to) ? 'd, yyyy' : 'MMM d, yyyy')}`
+}
+
+/**
+ * Neutral blocks (Figma “Calendar redesign”): only the 4 px left stripe carries the subject colour.
+ * The state reads without colour: done = light grey, current = white with a stronger edge and a
+ * shadow, planned = white with a thin edge, skipped = dashed.
+ */
+function blockStyle(state: SessionState): CSSProperties {
+  if (state === 'skipped') return { background: '#FBFBFA', borderColor: '#D3D2CE', borderStyle: 'dashed' }
+  if (state === 'done') return { background: '#F7F7F5', borderColor: '#E9E9E7' }
+  if (state === 'current') return { background: '#FFFFFF', borderColor: '#B9B8B3', boxShadow: '0 1px 2px rgba(15,15,15,.06), 0 4px 12px rgba(15,15,15,.08)' }
+  return { background: '#FFFFFF', borderColor: '#E9E9E7' }
 }
 
 /** Open tasks due on a given day, plus overdue ones on today. */
@@ -87,6 +127,8 @@ function onTaskDrag(e: DragEvent, t: Task) {
 const acceptsTask = (e: DragEvent) => e.dataTransfer.types.includes(TASK_MIME)
 const acceptsSession = (e: DragEvent) => e.dataTransfer.types.includes(SESSION_MIME)
 const isDeleteKey = (e: KeyboardEvent) => e.key === 'Delete' || e.key === 'Backspace'
+const isTyping = (el: EventTarget | null) =>
+  el instanceof HTMLElement && !!el.closest('input, textarea, select, [contenteditable=""], [contenteditable="true"], [role="dialog"]')
 
 export default function CalendarPage() {
   const { data, upsert, remove } = useData()
@@ -94,10 +136,29 @@ export default function CalendarPage() {
   const now = useNow()
   const [params, setParams] = useSearchParams()
   const paramDate = params.get('date')
-  const [view, setView] = useState<View>(() => (params.get('view') === 'month' ? 'month' : 'week'))
+  const paramView = params.get('view')
+  const [view, setViewState] = useState<CalendarView>(() => (paramView && VIEWS.includes(paramView as CalendarView) ? (paramView as CalendarView) : readView()))
+  const [panelOpen, setPanelOpenState] = useState(readPanel)
   const [cursor, setCursor] = useState(() => (paramDate && isISODate(paramDate) ? fromISODate(paramDate) : new Date()))
   const [selected, setSelected] = useState(cursor)
   const [dialog, setDialog] = useState<{ open: boolean; initial?: SessionDraft }>({ open: false })
+
+  const setView = useCallback((v: CalendarView) => {
+    setViewState(v)
+    try {
+      localStorage.setItem(VIEW_KEY, v)
+    } catch {
+      /* private mode */
+    }
+  }, [])
+  const setPanelOpen = useCallback((open: boolean) => {
+    setPanelOpenState(open)
+    try {
+      localStorage.setItem(PANEL_KEY, open ? 'open' : 'closed')
+    } catch {
+      /* private mode */
+    }
+  }, [])
 
   // Deep links from global search (?date=yyyy-MM-dd) and the dashboard (?view=).
   useEffect(() => {
@@ -106,8 +167,10 @@ export default function CalendarPage() {
       setCursor(d)
       setSelected(d)
     }
-    if (paramDate || params.get('view')) setParams({}, { replace: true })
-  }, [paramDate, params, setParams])
+    // A deep-linked view applies to this visit only; the remembered choice stays.
+    if (paramView && VIEWS.includes(paramView as CalendarView)) setViewState(paramView as CalendarView)
+    if (paramDate || paramView) setParams({}, { replace: true })
+  }, [paramDate, paramView, setParams])
 
   const byDate = useMemo(() => {
     const m = new Map<string, Session[]>()
@@ -116,31 +179,70 @@ export default function CalendarPage() {
     return m
   }, [data.sessions])
 
-  const range =
-    view === 'month'
-      ? { from: startOfMonth(cursor), to: endOfMonth(cursor) }
-      : { from: startOfWeek(cursor, WEEK_OPTS), to: endOfWeek(cursor, WEEK_OPTS) }
-  const fromIso = toISODate(range.from)
-  const toIso = toISODate(range.to)
-  const inRange = data.sessions.filter((s) => s.date >= fromIso && s.date <= toIso && !s.skipped)
-  const plannedMin = inRange.reduce((n, s) => n + plannedMinutes(s), 0)
-  const doneMin = inRange.reduce((n, s) => n + countedMinutes(s, now), 0)
-  const subtitle =
-    view === 'month'
-      ? `${format(cursor, 'MMMM yyyy')} · ${pluralize(inRange.length, 'session')} · ${formatMinutes(doneMin)} done of ${formatMinutes(plannedMin)}`
-      : `Week of ${format(range.from, 'MMM d')} – ${format(range.to, isSameMonth(range.from, range.to) ? 'd, yyyy' : 'MMM d, yyyy')} · ${formatMinutes(doneMin)} done of ${formatMinutes(plannedMin)}`
+  const days = view === 'month' ? [] : gridDays(view, cursor)
+  const shown =
+    view === 'month' ? { from: startOfMonth(cursor), to: endOfMonth(cursor) } : { from: days[0], to: days[days.length - 1] }
+
+  // Totals for the panel and the header mini-bar: the day (Day view), the week of the cursor (5 days,
+  // Week) or the month.
+  const goalH = data.profile.weeklyGoalHours ?? 0
+  const stat = (() => {
+    if (view === 'day') {
+      const iso = toISODate(cursor)
+      const planned = (byDate.get(iso) ?? []).filter((s) => !s.skipped).reduce((n, s) => n + plannedMinutes(s), 0)
+      return { title: isToday(cursor) ? 'Today' : format(cursor, 'EEE, MMM d'), from: iso, to: iso, goal: planned }
+    }
+    if (view === 'month')
+      return {
+        title: format(cursor, 'MMMM yyyy'),
+        from: toISODate(startOfMonth(cursor)),
+        to: toISODate(endOfMonth(cursor)),
+        goal: Math.round(goalH * 60 * (endOfMonth(cursor).getDate() / 7)),
+      }
+    const ws = startOfWeek(cursor, WEEK_OPTS)
+    return {
+      title: isSameWeek(cursor, now, WEEK_OPTS) ? 'This week' : `Week of ${format(ws, 'MMM d')}`,
+      from: toISODate(ws),
+      to: toISODate(endOfWeek(cursor, WEEK_OPTS)),
+      goal: goalH * 60,
+    }
+  })()
+  const totals = rangeTotals(data.sessions, now, stat.from, stat.to, stat.goal)
 
   const step = (dir: 1 | -1) => {
-    const next = view === 'month' ? addMonths(cursor, dir) : addWeeks(cursor, dir)
+    const next =
+      view === 'month' ? addMonths(cursor, dir) : view === 'week' ? addWeeks(cursor, dir) : addDays(cursor, dir * (view === '5day' ? 5 : 1))
     setCursor(next)
-    setSelected(view === 'month' ? startOfMonth(next) : startOfWeek(next, WEEK_OPTS))
+    setSelected(view === 'month' ? startOfMonth(next) : next)
   }
-  const goToday = () => {
+  const goToday = useCallback(() => {
     setCursor(new Date())
     setSelected(new Date())
-  }
-  const openNew = (initial: SessionDraft = { date: toISODate(selected) }) => setDialog({ open: true, initial })
+  }, [])
+  const openNew = useCallback(
+    (initial: SessionDraft = { date: toISODate(selected) }) => setDialog({ open: true, initial }),
+    [selected],
+  )
   const openEdit = (s: Session) => setDialog({ open: true, initial: s })
+
+  // Keyboard: D / 5 / W / M switch views, T = today, N = new session (not while typing).
+  useEffect(() => {
+    const onKey = (e: globalThis.KeyboardEvent) => {
+      if (e.defaultPrevented || e.metaKey || e.ctrlKey || e.altKey || dialog.open || isTyping(e.target)) return
+      const k = e.key.toLowerCase()
+      if (k === 'd') setView('day')
+      else if (k === '5') setView('5day')
+      else if (k === 'w') setView('week')
+      else if (k === 'm') setView('month')
+      else if (k === 't') goToday()
+      else if (k === 'n') openNew()
+      else return
+      e.preventDefault()
+    }
+    window.addEventListener('keydown', onKey)
+    return () => window.removeEventListener('keydown', onKey)
+  }, [dialog.open, setView, goToday, openNew])
+
   /** Move or resize: new date and minutes, with Undo. */
   const reschedule = useCallback(
     (s: Session, date: string, startMin: number, endMin: number, verb: 'moved' | 'resized' = 'moved') => {
@@ -179,28 +281,35 @@ export default function CalendarPage() {
     openNew({ ...slot, title: t.title, subjectId: t.subjectId, taskId: t.id })
   }
 
-  const stats = (
-    <div className="flex flex-col gap-4">
-      <TimeSummary view={view} anchor={cursor} now={now} />
-      <SubjectBreakdown from={fromIso} to={toIso} now={now} />
-      <Heatmap now={now} />
-    </div>
+  const subtitle = (
+    <span className="flex flex-wrap items-center gap-x-3 gap-y-1.5">
+      <span>{view === 'month' ? format(cursor, 'MMMM yyyy') : rangeLabel(shown.from, shown.to)}</span>
+      {!panelOpen && (
+        <span data-mini-bar className="inline-flex items-center gap-2.5 rounded-full bg-subtle py-1 pl-2.5 pr-3 text-xs text-ink">
+          {totals.goalMin > 0 && <GoalBar value={totals.total / totals.goalMin} className="w-16" />}
+          <span className="tabular">
+            {formatMinutes(totals.total)} done{totals.goalMin > 0 && ` of ${goalLabel(totals.goalMin)}`}
+          </span>
+        </span>
+      )}
+    </span>
   )
 
   return (
-    <div className="flex flex-1 flex-col gap-6">
+    <div className="flex flex-1 flex-col gap-5">
       <PageHeader
         title="Calendar"
+        icon={false}
         subtitle={subtitle}
         actions={
           <>
-            <Button variant="secondary" size="icon" aria-label={`Previous ${view}`} onClick={() => step(-1)}>
+            <Button variant="secondary" size="icon" aria-label="Previous" title="Previous" onClick={() => step(-1)}>
               <ChevronLeft />
             </Button>
-            <Button variant="secondary" onClick={goToday}>
+            <Button variant="secondary" onClick={goToday} title="Today (T)">
               Today
             </Button>
-            <Button variant="secondary" size="icon" aria-label={`Next ${view}`} onClick={() => step(1)}>
+            <Button variant="secondary" size="icon" aria-label="Next" title="Next" onClick={() => step(1)}>
               <ChevronRight />
             </Button>
             <Segmented
@@ -209,20 +318,30 @@ export default function CalendarPage() {
               value={view}
               onChange={(v) => setView(v)}
               options={[
-                { value: 'month', label: 'Month' },
-                { value: 'week', label: 'Week' },
+                { value: 'day', label: <span title="Day (D)">Day</span> },
+                { value: '5day', label: <span title="5 days (5)">5 days</span> },
+                { value: 'week', label: <span title="Week (W)">Week</span> },
+                { value: 'month', label: <span title="Month (M)">Month</span> },
               ]}
             />
-            <Button onClick={() => openNew()}>
+            <Button
+              variant="secondary"
+              size="icon"
+              aria-label={panelOpen ? 'Close side panel' : 'Open side panel'}
+              title={panelOpen ? 'Close side panel' : 'Open side panel'}
+              aria-pressed={panelOpen}
+              data-panel-toggle
+              onClick={() => setPanelOpen(!panelOpen)}
+            >
+              {panelOpen ? <PanelRightClose /> : <PanelRightOpen />}
+            </Button>
+            <Button onClick={() => openNew()} title="New session (N)">
               <Plus /> New session
             </Button>
           </>
         }
       />
-      <p className="-mt-3 text-xs text-txt-tertiary">
-        Drag across the week grid to create a session, drag a session to move it, pull its bottom edge to resize it, and press Delete (or ×) to remove it. Anything in the past counts as study time.
-      </p>
-      <div className="grid min-h-0 flex-1 grid-cols-1 gap-6 xl:grid-cols-[minmax(0,1fr)_320px]">
+      <div className={cn('grid min-h-0 flex-1 grid-cols-1 gap-6', panelOpen && 'xl:grid-cols-[minmax(0,1fr)_320px]')}>
         {view === 'month' ? (
           <MonthGrid
             cursor={cursor}
@@ -237,8 +356,10 @@ export default function CalendarPage() {
             onDelete={deleteSession}
           />
         ) : (
-          <WeekGrid
-            cursor={cursor}
+          <TimeGrid
+            key={view}
+            view={view}
+            days={days}
             byDate={byDate}
             now={now}
             onEdit={openEdit}
@@ -248,27 +369,32 @@ export default function CalendarPage() {
             onDelete={deleteSession}
           />
         )}
-        <aside className="flex min-w-0 flex-col gap-6">
-          {view === 'month' && (
-            <DayPanel
-              day={selected}
-              sessions={byDate.get(toISODate(selected)) ?? []}
-              now={now}
-              onEdit={openEdit}
-              onDelete={deleteSession}
-              onCreate={() => openNew()}
-              onPlan={(t) => planTask(t.id, toISODate(selected))}
-            />
-          )}
-          {stats}
-        </aside>
+        {panelOpen && (
+          <div className="flex min-w-0 flex-col gap-6">
+            {view === 'month' && (
+              <DayPanel
+                day={selected}
+                sessions={byDate.get(toISODate(selected)) ?? []}
+                now={now}
+                onEdit={openEdit}
+                onDelete={deleteSession}
+                onCreate={() => openNew()}
+                onPlan={(t) => planTask(t.id, toISODate(selected))}
+              />
+            )}
+            <CalendarPanel title={stat.title} totals={totals} from={stat.from} to={stat.to} now={now} onClose={() => setPanelOpen(false)} />
+          </div>
+        )}
       </div>
       <SessionDialog open={dialog.open} initial={dialog.initial} onOpenChange={(open) => setDialog((d) => ({ ...d, open }))} />
     </div>
   )
 }
 
+/** Due-task chip: neutral grey with the subject's dot; drag it onto a day or an hour to plan it. */
 function TaskChip({ task, compact }: { task: Task; compact?: boolean }) {
+  const { get } = useSubjects()
+  const subject = task.subjectId ? get(task.subjectId) : undefined
   return (
     <span
       draggable
@@ -277,11 +403,11 @@ function TaskChip({ task, compact }: { task: Task; compact?: boolean }) {
       title={`Due: ${task.title} — drag onto a day or hour to plan it`}
       data-task-chip={task.id}
       className={cn(
-        'flex min-w-0 cursor-grab items-center gap-1 rounded border border-dashed border-[#C7C6C1] bg-white text-left text-ink active:cursor-grabbing',
-        compact ? 'py-0 pl-1 pr-1.5 text-[11px]' : 'py-0.5 pl-1 pr-2 text-xs',
+        'flex min-w-0 max-w-full cursor-grab items-center gap-1.5 rounded-md bg-callout text-left text-txt-secondary hover:bg-hover hover:text-ink active:cursor-grabbing',
+        compact ? 'py-0.5 pl-1.5 pr-2 text-[11px] leading-4' : 'py-1 pl-2 pr-2.5 text-xs',
       )}
     >
-      <GripVertical className="size-3 shrink-0 text-txt-tertiary" />
+      <SubjectDot color={subject?.color ?? '#9B9A97'} className="size-1.5" />
       <span className="truncate">{task.title}</span>
     </span>
   )
@@ -380,7 +506,7 @@ function MonthGrid({
               <span
                 className={cn(
                   'grid size-6 place-items-center rounded-full text-[13px] font-medium',
-                  isToday(d) ? 'bg-royal text-white' : inMonth ? 'text-ink' : 'text-txt-tertiary',
+                  isToday(d) ? 'font-semibold text-royal' : inMonth ? 'text-ink' : 'text-txt-tertiary',
                 )}
               >
                 {format(d, 'd')}
@@ -416,13 +542,13 @@ function MonthGrid({
                       }}
                       title={`${s.title} · ${formatTimeRange(s.start, s.end)}${state === 'skipped' ? ' · skipped' : ''}`}
                       className={cn(
-                        'flex min-w-0 cursor-grab items-center gap-1.5 rounded py-0.5 pl-1.5 pr-2 text-left text-xs hover:brightness-95 active:cursor-grabbing',
+                        'flex min-w-0 cursor-grab items-center gap-1.5 rounded border py-0.5 pl-1.5 pr-2 text-left text-xs hover:brightness-95 active:cursor-grabbing',
                         'text-ink',
                         state === 'skipped' && 'text-txt-tertiary line-through',
                       )}
-                      style={state === 'done' ? { background: '#F1F1EF' } : state === 'skipped' ? { background: '#F7F7F5' } : state === 'current' ? { background: '#EEF1FD' } : { background: '#FFFFFF', boxShadow: 'inset 0 0 0 1px #E9E9E7' }}
+                      style={blockStyle(state)}
                     >
-                      <span className="h-3 w-[3px] shrink-0 rounded-full" style={{ background: state === 'current' ? '#1F3FD1' : '#C7C6C1' }} />
+                      <span className="h-3 w-[3px] shrink-0 rounded-full" style={{ background: state === 'skipped' ? '#C7C6C1' : subjectColors(get(s.subjectId).color).gradientY }} />
                       <span className="truncate">{s.title}</span>
                     </button>
                   )
@@ -484,9 +610,8 @@ function SessionCard({ s, now, onEdit, onDelete }: { s: Session; now: Date; onEd
           <SubjectDot color={state === 'skipped' ? '#C9CBD6' : subject.color} />
           {s.title}
         </span>
-        <span className="text-xs text-txt-secondary">
-          {formatTimeRange(s.start, s.end)} · <span className="text-royal">{subject.name}</span>
-        </span>
+        <span className="text-xs text-txt-secondary">{formatTimeRange(s.start, s.end)}</span>
+        <SubjectTag subject={subject} />
         {task && <span className="text-xs text-txt-tertiary">Task · {task.title}</span>}
       </button>
       <div className="flex flex-wrap items-center gap-x-3 gap-y-1">
@@ -503,7 +628,7 @@ function SessionCard({ s, now, onEdit, onDelete }: { s: Session; now: Date; onEd
         )}
         {state === 'current' && (
           <>
-            <Badge tone="accent">Now · {formatMinutes(left)} left</Badge>
+            <Badge tone="accent">In progress · {formatMinutes(left)} left</Badge>
             <button type="button" className={link} onClick={() => setSkipped(true)}>
               Didn't do it
             </button>
@@ -602,9 +727,10 @@ function DayPanel({
   )
 }
 
-const HOUR_H = 52
+const HOUR_H = 56
+const HOURS_W = 56
 
-/** A pointer gesture in the week grid. Minutes are from midnight. */
+/** A pointer gesture in the time grid. Minutes are from midnight. */
 type Gesture =
   | { kind: 'create'; iso: string; anchor: number; current: number; y0: number; moved: boolean }
   | { kind: 'move'; s: Session; iso: string; start: number; grab: number; x0: number; y0: number; moved: boolean }
@@ -613,8 +739,27 @@ type Gesture =
 /** Pixels the pointer must travel before a press becomes a drag. */
 const DRAG_PX = 4
 
-function WeekGrid({
-  cursor,
+/**
+ * Hours shown: 1 h before the first visible session to 1 h after the last (8:00–20:00 when there is
+ * none), always including the current hour when today is visible.
+ */
+function hourRange(sessions: Session[], nowMin: number | null) {
+  let startH = 8
+  let endH = 20
+  if (sessions.length) {
+    startH = Math.max(0, Math.floor(Math.min(...sessions.map((s) => minutesOf(s.start))) / 60) - 1)
+    endH = Math.min(24, Math.ceil(Math.max(...sessions.map((s) => minutesOf(s.end))) / 60) + 1)
+  }
+  if (nowMin !== null) {
+    startH = Math.min(startH, Math.max(0, Math.floor(nowMin / 60) - 1))
+    endH = Math.max(endH, Math.min(24, Math.floor(nowMin / 60) + 2))
+  }
+  return { startH, endH }
+}
+
+function TimeGrid({
+  view,
+  days,
   byDate,
   now,
   onEdit,
@@ -623,7 +768,8 @@ function WeekGrid({
   onReschedule,
   onDelete,
 }: {
-  cursor: Date
+  view: Exclude<CalendarView, 'month'>
+  days: Date[]
   byDate: Map<string, Session[]>
   now: Date
   onEdit: (s: Session) => void
@@ -639,18 +785,21 @@ function WeekGrid({
   const [gesture, setGesture] = useState<Gesture | null>(null)
   const gestureRef = useRef<Gesture | null>(null)
   const bodyRef = useRef<HTMLDivElement>(null)
+  const scrollRef = useRef<HTMLDivElement>(null)
   /** The click that ends a drag must not open the editor. */
   const swallowClick = useRef(false)
   const today = todayISO()
-  const days = weekDays(cursor)
-  const weekSessions = days.flatMap((d) => byDate.get(toISODate(d)) ?? [])
-  const startH = Math.min(8, ...weekSessions.map((s) => Math.floor(minutesOf(s.start) / 60)))
-  const endH = Math.max(20, ...weekSessions.map((s) => Math.ceil(minutesOf(s.end) / 60)))
-  const hours = Array.from({ length: endH - startH }, (_, i) => startH + i)
+  const isDay = view === 'day'
+  const todayVisible = days.some((d) => toISODate(d) === today)
   const nowMin = now.getHours() * 60 + now.getMinutes()
+  const visible = days.flatMap((d) => byDate.get(toISODate(d)) ?? [])
+  const { startH, endH } = hourRange(visible, todayVisible ? nowMin : null)
+  const hours = Array.from({ length: endH - startH }, (_, i) => startH + i)
   const dueByDay = days.map((d) => dueOn(data.tasks, toISODate(d), today))
   const minMin = startH * 60
   const maxMin = Math.min(endH * 60, DAY_END)
+  const spentByTask = useMemo(() => doneTime(data.sessions, now).byTask, [data.sessions, now])
+  const cols = { gridTemplateColumns: `${HOURS_W}px repeat(${days.length}, minmax(0, 1fr))` }
 
   const set = (g: Gesture | null) => {
     gestureRef.current = g
@@ -673,6 +822,22 @@ function WeekGrid({
     }
     return null
   }
+  const topOf = (min: number) => ((min - minMin) / 60) * HOUR_H
+
+  // On load (and when the visible days change), scroll to the current time when today is visible.
+  const daysKey = days.map(toISODate).join()
+  const scrolledFor = useRef('')
+  useEffect(() => {
+    const el = scrollRef.current
+    if (!el || scrolledFor.current === daysKey) return
+    scrolledFor.current = daysKey
+    if (!todayVisible) {
+      el.scrollTop = 0
+      return
+    }
+    const header = el.querySelector<HTMLElement>('[data-grid-head]')?.offsetHeight ?? 0
+    el.scrollTop = Math.max(0, header + topOf(nowMin) - (el.clientHeight - header) / 3)
+  })
 
   // While a gesture is live, follow the pointer anywhere on the page.
   const active = gesture !== null
@@ -742,201 +907,263 @@ function WeekGrid({
     set({ kind: 'resize', s, end: minutesOf(s.end), y0: e.clientY, moved: false })
   }
 
-  const topOf = (min: number) => ((min - minMin) / 60) * HOUR_H
   const dragged = gesture && gesture.kind !== 'create' && gesture.moved ? gesture.s.id : null
+  const showNow = todayVisible && nowMin >= minMin && nowMin <= endH * 60
+  const tint = (d: Date) => !isDay && isToday(d)
 
   return (
-    <div className={cn('min-w-0 self-start overflow-x-auto rounded-3xl border border-border scrollbar-thin', gesture && 'select-none')}>
-      <div className="min-w-[760px]">
-        <div className="grid grid-cols-[56px_repeat(7,minmax(0,1fr))] border-b border-border">
-          <div className="bg-subtle" />
-          {days.map((d, i) => (
-            <div key={d.toISOString()} className={cn('flex min-w-0 flex-col gap-1.5 border-l border-border px-1.5 py-3', isToday(d) && 'bg-royal-50')}>
-              <span className="flex items-center justify-center gap-2">
-                <span className="text-xs text-txt-secondary">{format(d, 'EEE')}</span>
-                <span className={cn('grid size-7 place-items-center rounded-full text-[15px] font-medium', isToday(d) && 'bg-royal text-white')}>
-                  {format(d, 'd')}
+    <div
+      data-time-grid={view}
+      className={cn(
+        'flex h-[calc(100dvh-222px)] min-h-[480px] min-w-0 flex-col overflow-hidden rounded-xl border border-border bg-white',
+        gesture && 'select-none',
+      )}
+    >
+      <div ref={scrollRef} data-grid-scroll className="min-h-0 flex-1 overflow-auto scrollbar-thin">
+        <div style={{ minWidth: isDay ? undefined : days.length * 96 + HOURS_W }}>
+          <div data-grid-head className="sticky top-0 z-30 grid border-b border-border bg-white" style={cols}>
+            <div />
+            {days.map((d, i) => (
+              <div key={d.toISOString()} className={cn('flex min-w-0 flex-col gap-0.5 border-l border-border px-3 pb-3 pt-3.5', tint(d) && 'bg-royal-50/60')}>
+                <span className={cn('text-[11px] font-medium uppercase tracking-[0.06em]', isToday(d) ? 'text-royal' : 'text-txt-secondary')}>{format(d, 'EEE')}</span>
+                <span className="flex min-w-0 flex-wrap items-center gap-x-2.5 gap-y-1">
+                  <span className={cn('tabular text-[22px] font-semibold leading-7', isToday(d) ? 'text-royal' : 'text-ink')}>{format(d, 'd')}</span>
+                  {(isDay ? dueByDay[i] : dueByDay[i].slice(0, 1)).map((t) => (
+                    <TaskChip key={t.id} task={t} compact />
+                  ))}
+                  {!isDay && dueByDay[i].length > 1 && (
+                    <span className="text-[11px] text-txt-secondary" title={dueByDay[i].slice(1).map((t) => t.title).join('\n')}>
+                      +{dueByDay[i].length - 1}
+                    </span>
+                  )}
                 </span>
-              </span>
-              {dueByDay[i].map((t) => (
-                <TaskChip key={t.id} task={t} compact />
-              ))}
-            </div>
-          ))}
-        </div>
-        <div ref={bodyRef} className={cn('relative grid grid-cols-[56px_repeat(7,minmax(0,1fr))]', gesture?.kind === 'move' && gesture.moved && 'cursor-grabbing', gesture?.kind === 'resize' && 'cursor-ns-resize')}>
-          <div className="bg-subtle">
-            {hours.map((h) => (
-              <div key={h} className="px-2 pt-1 text-xs text-txt-tertiary" style={{ height: HOUR_H }}>
-                {format(new Date(2000, 0, 1, h), 'h a').toLowerCase()}
               </div>
             ))}
           </div>
-          {days.map((d) => {
-            const iso = toISODate(d)
-            const list = byDate.get(iso) ?? []
-            // Side-by-side lanes for overlapping sessions.
-            const laneEnds: number[] = []
-            const placed = list.map((s) => {
-              let lane = laneEnds.findIndex((e) => e <= minutesOf(s.start))
-              if (lane === -1) lane = laneEnds.length
-              laneEnds[lane] = minutesOf(s.end)
-              return { s, lane }
-            })
-            const lanes = Math.max(1, laneEnds.length)
-            const ghost = gesture?.kind === 'move' && gesture.moved && gesture.iso === iso ? gesture : null
-            const draft = gesture?.kind === 'create' && gesture.moved && gesture.iso === iso ? gesture : null
-            return (
-              <div
-                key={iso}
-                data-day={iso}
-                onPointerDown={(e) => startCreate(e, iso)}
-                className={cn('relative cursor-crosshair border-l border-border', isToday(d) && 'bg-royal-50/60')}
-              >
-                {hours.map((h) => {
-                  const key = `${iso}-${h}`
-                  return (
-                    <button
-                      key={h}
-                      type="button"
-                      aria-label={`New session ${format(d, 'EEE MMM d')} at ${h}:00`}
-                      data-slot={key}
-                      // Mouse presses are handled as a drag on the column; this covers the keyboard.
-                      onClick={(e) => e.detail === 0 && onCreate(iso, h * 60, h * 60 + 60)}
-                      onDragOver={(e) => {
-                        if (!acceptsTask(e)) return
-                        e.preventDefault()
-                        setOver(key)
-                      }}
-                      onDragLeave={() => setOver((o) => (o === key ? null : o))}
-                      onDrop={(e) => {
-                        const id = e.dataTransfer.getData(TASK_MIME)
-                        setOver(null)
-                        if (!id) return
-                        e.preventDefault()
-                        onDropTask(id, iso, h * 60)
-                      }}
-                      className={cn(
-                        'block w-full cursor-crosshair border-b border-border transition-colors last:border-b-0',
-                        !gesture && 'hover:bg-royal-50',
-                        over === key && 'bg-royal-100',
-                      )}
-                      style={{ height: HOUR_H }}
-                    />
-                  )
-                })}
-                {placed.map(({ s, lane }) => {
-                  const c = get(s.subjectId).color
-                  const state = sessionState(s, now)
-                  const end = gesture?.kind === 'resize' && gesture.s.id === s.id ? gesture.end : minutesOf(s.end)
-                  const top = topOf(minutesOf(s.start))
-                  const height = Math.max(((end - minutesOf(s.start)) / 60) * HOUR_H - 4, 22)
-                  const locked = live?.id === s.id // the running timer session follows the clock
-                  return (
-                    <div
-                      key={s.id}
-                      className={cn('group absolute', dragged === s.id && 'opacity-30')}
-                      style={{ top: top + 2, height, left: `calc(${(lane / lanes) * 100}% + 4px)`, width: `calc(${100 / lanes}% - 8px)` }}
-                    >
+          <div
+            ref={bodyRef}
+            className={cn('relative grid', gesture?.kind === 'move' && gesture.moved && 'cursor-grabbing', gesture?.kind === 'resize' && 'cursor-ns-resize')}
+            style={cols}
+          >
+            <div className="relative">
+              {hours.map((h) => (
+                <div key={h} className="tabular relative pr-2 text-right text-[11px] text-txt-tertiary" style={{ height: HOUR_H }}>
+                  <span className={cn('absolute right-2', h > startH ? '-top-[7px]' : 'top-1')}>{h}:00</span>
+                </div>
+              ))}
+              {showNow && (
+                <span
+                  data-now-label
+                  className="tabular absolute right-1.5 z-20 -translate-y-1/2 rounded bg-danger px-1 text-[10px] font-semibold leading-4 text-white"
+                  style={{ top: topOf(nowMin) }}
+                >
+                  {formatClock(now)}
+                </span>
+              )}
+            </div>
+            {days.map((d) => {
+              const iso = toISODate(d)
+              const list = byDate.get(iso) ?? []
+              // Side-by-side lanes for overlapping sessions.
+              const laneEnds: number[] = []
+              const placed = list.map((s) => {
+                let lane = laneEnds.findIndex((e) => e <= minutesOf(s.start))
+                if (lane === -1) lane = laneEnds.length
+                laneEnds[lane] = minutesOf(s.end)
+                return { s, lane }
+              })
+              const lanes = Math.max(1, laneEnds.length)
+              const ghost = gesture?.kind === 'move' && gesture.moved && gesture.iso === iso ? gesture : null
+              const draft = gesture?.kind === 'create' && gesture.moved && gesture.iso === iso ? gesture : null
+              return (
+                <div
+                  key={iso}
+                  data-day={iso}
+                  onPointerDown={(e) => startCreate(e, iso)}
+                  className={cn('relative cursor-crosshair border-l border-border', tint(d) && 'bg-royal-50/40')}
+                >
+                  {hours.map((h) => {
+                    const key = `${iso}-${h}`
+                    return (
                       <button
+                        key={h}
                         type="button"
-                        data-state={state}
-                        data-session={s.id}
-                        onPointerDown={(e) => (locked ? e.stopPropagation() : startMove(e, s))}
-                        onClick={() => !swallowClick.current && onEdit(s)}
-                        onKeyDown={(e) => {
-                          if (!isDeleteKey(e)) return
+                        aria-label={`New session ${format(d, 'EEE MMM d')} at ${h}:00`}
+                        data-slot={key}
+                        // Mouse presses are handled as a drag on the column; this covers the keyboard.
+                        onClick={(e) => e.detail === 0 && onCreate(iso, h * 60, h * 60 + 60)}
+                        onDragOver={(e) => {
+                          if (!acceptsTask(e)) return
                           e.preventDefault()
-                          onDelete(s)
+                          setOver(key)
                         }}
-                        title={`${s.title} · ${formatTimeRange(s.start, hhmmFromMinutes(end))}${state === 'skipped' ? ' · skipped' : ''} — drag to move, Delete to remove`}
+                        onDragLeave={() => setOver((o) => (o === key ? null : o))}
+                        onDrop={(e) => {
+                          const id = e.dataTransfer.getData(TASK_MIME)
+                          setOver(null)
+                          if (!id) return
+                          e.preventDefault()
+                          onDropTask(id, iso, h * 60)
+                        }}
                         className={cn(
-                          'flex size-full flex-col overflow-hidden rounded-lg border-l-[3px] px-2 py-1.5 pr-5 text-left transition-[filter] hover:brightness-95 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-royal/40',
-                          locked ? 'cursor-pointer' : 'cursor-grab',
-                          'text-ink',
-                          state === 'skipped' && 'text-txt-tertiary',
+                          'block w-full cursor-crosshair border-b border-border/70 transition-colors last:border-b-0',
+                          !gesture && 'hover:bg-subtle',
+                          over === key && 'bg-royal-100',
                         )}
-                        style={blockStyle(s, state, c, now)}
-                      >
-                        <span className={cn('truncate text-xs font-medium', state === 'skipped' && 'line-through')}>{s.title}</span>
-                        {height > 40 && (
-                          <span className={cn('tabular truncate text-[11px]', 'text-txt-secondary')}>
-                            {state === 'skipped' ? 'Skipped' : formatTimeRange(s.start, hhmmFromMinutes(end))}
-                          </span>
-                        )}
-                      </button>
-                      <button
-                        type="button"
-                        aria-label={`Delete “${s.title}”`}
-                        title="Delete"
-                        onPointerDown={(e) => e.stopPropagation()}
-                        onClick={() => onDelete(s)}
-                        className={cn(
-                          'absolute right-0.5 top-0.5 grid size-5 place-items-center rounded-full opacity-0 transition-opacity focus-visible:opacity-100 group-hover:opacity-100',
-                          'text-txt-secondary hover:bg-white hover:text-danger',
-                          gesture && 'hidden',
-                        )}
-                      >
-                        <X className="size-3.5" />
-                      </button>
-                      {!locked && (
-                        <span
-                          aria-hidden
-                          onPointerDown={(e) => startResize(e, s)}
-                          className="absolute inset-x-2 -bottom-1 h-2.5 cursor-ns-resize rounded-full after:absolute after:inset-x-1/3 after:top-1 after:h-0.5 after:rounded-full after:bg-current after:opacity-0 after:content-[''] group-hover:after:opacity-40"
-                        />
-                      )}
+                        style={{ height: HOUR_H }}
+                      />
+                    )
+                  })}
+                  {/* The now line passes behind the blocks. */}
+                  {showNow && isToday(d) && (
+                    <div aria-hidden data-now-line className="pointer-events-none absolute inset-x-0 z-[5] h-px bg-danger" style={{ top: topOf(nowMin) }}>
+                      <span className="absolute -left-1 -top-[3.5px] size-2 rounded-full bg-danger" />
                     </div>
-                  )
-                })}
-                {ghost && (
-                  <div
-                    aria-hidden
-                    className="pointer-events-none absolute inset-x-1 z-20 flex flex-col overflow-hidden rounded-lg border-l-[3px] px-2 py-1.5 shadow-card"
-                    style={{
-                      top: topOf(ghost.start) + 2,
-                      height: Math.max(((minutesOf(ghost.s.end) - minutesOf(ghost.s.start)) / 60) * HOUR_H - 4, 22),
-                      background: '#EEF1FD',
-                      borderColor: '#1F3FD1',
-                    }}
-                  >
-                    <span className="truncate text-xs font-medium">{ghost.s.title}</span>
-                    <span className="tabular truncate text-[11px] text-txt-secondary">
-                      {formatTimeRange(hhmmFromMinutes(ghost.start), hhmmFromMinutes(ghost.start + minutesOf(ghost.s.end) - minutesOf(ghost.s.start)))}
-                    </span>
-                  </div>
-                )}
-                {draft && (
-                  <div
-                    aria-hidden
-                    data-draft
-                    className="pointer-events-none absolute inset-x-1 z-20 flex flex-col overflow-hidden rounded-lg border border-dashed border-royal bg-royal-50/90 px-2 py-1.5"
-                    style={{
-                      top: topOf(Math.min(draft.anchor, draft.current)) + 2,
-                      height: Math.max(((Math.max(Math.abs(draft.current - draft.anchor), SNAP)) / 60) * HOUR_H - 4, 14),
-                    }}
-                  >
-                    <span className="tabular truncate text-[11px] font-medium text-royal">
-                      {formatTimeRange(
-                        hhmmFromMinutes(Math.min(draft.anchor, draft.current)),
-                        hhmmFromMinutes(Math.max(Math.max(draft.anchor, draft.current), Math.min(draft.anchor, draft.current) + SNAP)),
-                      )}
-                    </span>
-                  </div>
-                )}
-                {isToday(d) && nowMin >= startH * 60 && nowMin <= endH * 60 && (
-                  <div
-                    aria-hidden
-                    data-now-line
-                    className="pointer-events-none absolute inset-x-0 z-10 h-0.5 bg-danger"
-                    style={{ top: ((nowMin - startH * 60) / 60) * HOUR_H }}
-                  >
-                    <span className="absolute -left-1 -top-[3px] size-2 rounded-full bg-danger" />
-                  </div>
-                )}
-              </div>
-            )
-          })}
+                  )}
+                  {placed.map(({ s, lane }) => {
+                    const subject = get(s.subjectId)
+                    const colors = subjectColors(subject.color)
+                    const state = sessionState(s, now)
+                    const startMin = minutesOf(s.start)
+                    const end = gesture?.kind === 'resize' && gesture.s.id === s.id ? gesture.end : minutesOf(s.end)
+                    const top = topOf(startMin)
+                    const height = Math.max(((end - startMin) / 60) * HOUR_H - 4, 22)
+                    const compact = end - startMin <= COMPACT_MIN
+                    const wide = isDay && lanes === 1
+                    const locked = live?.id === s.id // the running timer session follows the clock
+                    const task = s.taskId ? data.tasks.find((t) => t.id === s.taskId) : undefined
+                    const range = formatTimeRange(s.start, hhmmFromMinutes(end))
+                    const left = Math.max(1, Math.ceil((sessionDate(s.date, s.end).getTime() - now.getTime()) / 60000))
+                    const pct = Math.min(100, Math.max(0, ((now.getTime() - sessionDate(s.date, s.start).getTime()) / ((end - startMin) * 60000 || 1)) * 100))
+                    const spent = task ? spentByTask.get(task.id) ?? 0 : 0
+                    return (
+                      <div
+                        key={s.id}
+                        className={cn('group absolute z-10', dragged === s.id && 'opacity-30')}
+                        style={{ top: top + 2, height, left: `calc(${(lane / lanes) * 100}% + 4px)`, width: `calc(${100 / lanes}% - 8px)` }}
+                      >
+                        <button
+                          type="button"
+                          data-state={state}
+                          data-session={s.id}
+                          onPointerDown={(e) => (locked ? e.stopPropagation() : startMove(e, s))}
+                          onClick={() => !swallowClick.current && onEdit(s)}
+                          onKeyDown={(e) => {
+                            if (!isDeleteKey(e)) return
+                            e.preventDefault()
+                            onDelete(s)
+                          }}
+                          title={`${s.title} · ${range}${state === 'skipped' ? ' · skipped' : ''} — drag to move, Delete to remove`}
+                          className={cn(
+                            'relative flex size-full flex-col items-start overflow-hidden rounded-lg border pl-3 pr-2 text-left text-ink transition-[filter] hover:brightness-[.98] focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-royal/40',
+                            compact ? 'justify-center py-0.5' : 'py-1.5',
+                            locked ? 'cursor-pointer' : 'cursor-grab',
+                          )}
+                          style={blockStyle(state)}
+                        >
+                          <span aria-hidden className="absolute inset-y-0 left-0 w-1" style={{ background: state === 'skipped' ? '#C7C6C1' : colors.gradientY }} />
+                          {compact ? (
+                            <span className="w-full truncate text-[13px] leading-4">
+                              <span className={cn('font-semibold', state === 'skipped' && 'text-txt-tertiary line-through')}>{s.title}</span>
+                              <span className="tabular text-txt-secondary"> · {formatTime(s.start)}</span>
+                            </span>
+                          ) : (
+                            <>
+                              <span className={cn('max-w-full font-semibold leading-4 [hyphens:auto] [overflow-wrap:break-word]', view === 'week' ? 'text-xs' : 'text-[13px]', state === 'skipped' && 'text-txt-tertiary line-through')}>
+                                {s.title}
+                              </span>
+                              <span data-meta className="tabular mt-0.5 block max-w-full truncate text-[11px] leading-4 text-txt-secondary">
+                                {state === 'done' && (
+                                  <>
+                                    <Check className="-mt-px mr-1 inline size-3 align-middle" strokeWidth={2.5} aria-hidden />
+                                    Done · {range}
+                                  </>
+                                )}
+                                {state === 'current' && <>In progress · {formatMinutes(left)} left</>}
+                                {state === 'planned' && range}
+                                {state === 'skipped' && <>Skipped · {range}</>}
+                              </span>
+                              {task && (
+                                <span
+                                  title={`Task · ${task.title}`}
+                                  className="mt-1 max-w-full truncate rounded bg-callout px-1.5 text-[11px] leading-[18px] text-txt-secondary"
+                                  style={state === 'done' ? { background: '#EDEDEB' } : undefined}
+                                >
+                                  Task · {task.title}
+                                  {wide && (spent > 0 || task.estimateMin) ? ` · ${formatMinutes(spent)}${task.estimateMin ? ` / ${formatMinutes(task.estimateMin)}` : ''}` : ''}
+                                </span>
+                              )}
+                              {wide && s.notes && <span className="mt-1 line-clamp-2 text-xs text-txt-secondary">{s.notes}</span>}
+                            </>
+                          )}
+                          {state === 'current' && (
+                            <span aria-hidden data-progress className="absolute inset-x-0 bottom-0 h-[3px] bg-callout">
+                              <span className="block h-full" style={{ width: `${pct}%`, background: colors.gradient }} />
+                            </span>
+                          )}
+                        </button>
+                        <button
+                          type="button"
+                          aria-label={`Delete “${s.title}”`}
+                          title="Delete"
+                          onPointerDown={(e) => e.stopPropagation()}
+                          onClick={() => onDelete(s)}
+                          className={cn(
+                            'absolute right-0.5 top-0.5 grid size-5 place-items-center rounded-full opacity-0 transition-opacity focus-visible:opacity-100 group-hover:opacity-100',
+                            'text-txt-secondary hover:bg-white hover:text-danger',
+                            gesture && 'hidden',
+                          )}
+                        >
+                          <X className="size-3.5" />
+                        </button>
+                        {!locked && (
+                          <span
+                            aria-hidden
+                            onPointerDown={(e) => startResize(e, s)}
+                            className="absolute inset-x-2 -bottom-1 h-2.5 cursor-ns-resize rounded-full after:absolute after:inset-x-1/3 after:top-1 after:h-0.5 after:rounded-full after:bg-current after:opacity-0 after:content-[''] group-hover:after:opacity-40"
+                          />
+                        )}
+                      </div>
+                    )
+                  })}
+                  {ghost && (
+                    <div
+                      aria-hidden
+                      className="pointer-events-none absolute inset-x-1 z-20 flex flex-col overflow-hidden rounded-lg border border-[#B9B8B3] bg-white py-1.5 pl-3 pr-2 shadow-card"
+                      style={{
+                        top: topOf(ghost.start) + 2,
+                        height: Math.max(((minutesOf(ghost.s.end) - minutesOf(ghost.s.start)) / 60) * HOUR_H - 4, 22),
+                      }}
+                    >
+                      <span aria-hidden className="absolute inset-y-0 left-0 w-1" style={{ background: subjectColors(get(ghost.s.subjectId).color).gradientY }} />
+                      <span className="truncate text-[13px] font-semibold">{ghost.s.title}</span>
+                      <span className="tabular truncate text-[11px] text-txt-secondary">
+                        {formatTimeRange(hhmmFromMinutes(ghost.start), hhmmFromMinutes(ghost.start + minutesOf(ghost.s.end) - minutesOf(ghost.s.start)))}
+                      </span>
+                    </div>
+                  )}
+                  {draft && (
+                    <div
+                      aria-hidden
+                      data-draft
+                      className="pointer-events-none absolute inset-x-1 z-20 flex flex-col overflow-hidden rounded-lg border border-dashed border-royal bg-royal-50/90 px-2 py-1.5"
+                      style={{
+                        top: topOf(Math.min(draft.anchor, draft.current)) + 2,
+                        height: Math.max((Math.max(Math.abs(draft.current - draft.anchor), SNAP) / 60) * HOUR_H - 4, 14),
+                      }}
+                    >
+                      <span className="tabular truncate text-[11px] font-medium text-royal">
+                        {formatTimeRange(
+                          hhmmFromMinutes(Math.min(draft.anchor, draft.current)),
+                          hhmmFromMinutes(Math.max(Math.max(draft.anchor, draft.current), Math.min(draft.anchor, draft.current) + SNAP)),
+                        )}
+                      </span>
+                    </div>
+                  )}
+                </div>
+              )
+            })}
+          </div>
         </div>
       </div>
     </div>

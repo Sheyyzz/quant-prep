@@ -2,7 +2,8 @@ import { useRef, useState, type DragEvent, type FormEvent } from 'react'
 import { format } from 'date-fns'
 import { Check, Cloud, Download, FileJson, Pencil, Plus, RotateCcw, ShieldCheck, Trash2, Upload, X } from 'lucide-react'
 import { ConfirmDialog } from '@/components/ConfirmDialog'
-import { SubjectDot } from '@/components/SubjectChip'
+import { SubjectTag } from '@/components/SubjectChip'
+import { subjectColors } from '@/lib/colors'
 import { Badge } from '@/components/ui/badge'
 import { Button } from '@/components/ui/button'
 import { Card } from '@/components/ui/card'
@@ -143,9 +144,20 @@ function ColorPicker({ value, onChange }: { value: string; onChange: (c: string)
           aria-label={c}
           onClick={() => onChange(c)}
           className={cn('size-6 rounded-full ring-offset-2 transition', value.toLowerCase() === c.toLowerCase() && 'ring-2 ring-ink')}
-          style={{ background: c }}
+          style={{ background: subjectColors(c).gradient }}
         />
       ))}
+      <label
+        className={cn(
+          'relative size-6 cursor-pointer overflow-hidden rounded-full border border-border ring-offset-2 transition',
+          !SUBJECT_PALETTE.some((c) => c.toLowerCase() === value.toLowerCase()) && 'ring-2 ring-ink',
+        )}
+        title="Custom color"
+        style={{ background: 'conic-gradient(#e5484d, #e58a00, #0f9f6e, #0e8fd6, #7c3aed, #e5484d)' }}
+      >
+        <span className="sr-only">Custom color</span>
+        <input type="color" value={value} onChange={(e) => onChange(e.target.value.toUpperCase())} className="absolute inset-0 size-full cursor-pointer opacity-0" />
+      </label>
     </div>
   )
 }
@@ -189,7 +201,10 @@ function SubjectsCard() {
         className="bg-white"
       />
       <div className="flex flex-wrap items-center justify-between gap-3">
-        <ColorPicker value={draft.color} onChange={(color) => setDraft((d) => ({ ...d, color }))} />
+        <div className="flex flex-wrap items-center gap-3">
+          <ColorPicker value={draft.color} onChange={(color) => setDraft((d) => ({ ...d, color }))} />
+          <SubjectTag subject={{ name: draft.name.trim() || 'Preview', color: draft.color }} />
+        </div>
         <div className="flex gap-2">
           <Button variant="ghost" size="sm" onClick={() => setEditId(null)}>
             <X /> Cancel
@@ -211,8 +226,9 @@ function SubjectsCard() {
             <li key={s.id}>{editor}</li>
           ) : (
             <li key={s.id} className="flex items-center gap-3 rounded-2xl border border-border px-4 py-2.5">
-              <SubjectDot color={s.color} className="size-4" />
-              <span className="flex-1 text-[15px] font-medium">{s.name}</span>
+              <span className="flex min-w-0 flex-1">
+                <SubjectTag subject={s} />
+              </span>
               <span className="hidden text-xs text-txt-tertiary sm:inline">{usage(s.id)} items</span>
               <Button
                 variant="ghost"

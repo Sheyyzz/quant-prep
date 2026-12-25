@@ -77,6 +77,8 @@ export interface DrillScore {
   durationSec: number
   /** Operations enabled for the run, e.g. ['+', '−', '×', '÷'] */
   ops?: string[]
+  /** Operand ranges of a built-in run (+/− and ×/÷). Older runs are migrated to the default ranges. */
+  ranges?: DrillRanges
   /** 'builtin' = played in Quant Prep, 'zetamac' = score logged from arithmetic.zetamac.com */
   source?: DrillSource
   /** Per-operation breakdown (built-in runs only). */
@@ -97,6 +99,11 @@ export interface DrillAnswer {
 }
 
 export type DrillSource = 'builtin' | 'zetamac'
+
+export interface DrillRanges {
+  add: { a: [number, number]; b: [number, number] }
+  mul: { a: [number, number]; b: [number, number] }
+}
 
 /**
  * How a milestone can complete itself (it can always be checked by hand too).

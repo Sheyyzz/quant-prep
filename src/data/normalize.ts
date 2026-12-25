@@ -1,5 +1,6 @@
 import { hhmmFromMinutes, minutesOf } from '@/lib/dates'
-import { NEETCODE_TOTAL, SCHEMA_VERSION, type AppData, type AutoProgress, type BookProgress, type LegacyLogEntry, type Milestone, type NeetcodeEntry, type Session, type Subject, type Task } from './types'
+import { DEFAULT_CONFIG, OPS, rangesOf } from '@/lib/drill'
+import { NEETCODE_TOTAL, SCHEMA_VERSION, type AppData, type AutoProgress, type BookProgress, type DrillScore, type LegacyLogEntry, type Milestone, type NeetcodeEntry, type Session, type Subject, type Task } from './types'
 
 const AUTO = /^(none|zetamac50|zetamac:\d{1,3}|neetcode:\d{1,3}|book:[a-z0-9-]+)$/
 
@@ -95,6 +96,15 @@ export function migrateSessions(sessions: Session[], logs: LegacyLogEntry[], sub
   return out.filter((s) => minutesOf(s.end) > minutesOf(s.start))
 }
 
+/**
+ * Runs saved before settings were stored: ops default to + − × ÷ and built-in runs get the default
+ * ranges, so a 120 s run with the four operations counts as classic.
+ */
+function migrateDrill(d: DrillScore): DrillScore {
+  if (d.source === 'zetamac' || d.ranges) return d.ops?.length ? d : { ...d, ops: [...OPS] }
+  return { ...d, ops: d.ops?.length ? d.ops : [...OPS], ranges: rangesOf(DEFAULT_CONFIG) }
+}
+
 /** Tasks used to carry a priority; it was removed from the app. */
 function dropPriority(t: Task): Task {
   if (!('priority' in t)) return t
@@ -114,7 +124,7 @@ export function normalizeAppData(raw: AppData | (Omit<AppData, 'version'> & { ve
     subjects,
     sessions: migrateSessions(data.sessions ?? [], Array.isArray(logs) ? logs : [], subjects),
     tasks: (data.tasks ?? []).map(dropPriority),
-    drills: data.drills ?? [],
+    drills: (data.drills ?? []).map(migrateDrill),
     milestones: normalizeMilestones(data.milestones ?? []),
     books: normalizeBooks(data.books),
     neetcode: normalizeNeetcode((data as { neetcode?: unknown }).neetcode),
@@ -122,8 +132,10 @@ export function normalizeAppData(raw: AppData | (Omit<AppData, 'version'> & { ve
 }
 
 /** True when stored data predates the current schema and must be rewritten once migrated. */
-export function needsMigration(raw: { version?: unknown; logs?: unknown }): boolean {
-  return raw.version !== SCHEMA_VERSION || raw.logs !== undefined
+export function needsMigration(raw: { version?: unknown; logs?: unknown; drills?: unknown }): boolean {
+  const drills = Array.isArray(raw.drills) ? (raw.drills as DrillScore[]) : []
+  const oldDrill = drills.some((d) => !!d && typeof d === 'object' && (!d.ops?.length || (d.source !== 'zetamac' && !d.ranges)))
+  return raw.version !== SCHEMA_VERSION || raw.logs !== undefined || oldDrill
 }
 
 /** Milestones sorted by month, then order. */

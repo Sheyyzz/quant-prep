@@ -1,12 +1,12 @@
 import { lazy, Suspense } from 'react'
-import { Navigate, Route, Routes } from 'react-router-dom'
+import { Navigate, Route, Routes, useLocation } from 'react-router-dom'
 import { AppShell } from './components/layout/AppShell'
 import Dashboard from './pages/Dashboard'
 
 // Secondary views are split into their own chunks.
 const CalendarPage = lazy(() => import('./pages/Calendar'))
 const TasksPage = lazy(() => import('./pages/Tasks'))
-const TrainingPage = lazy(() => import('./pages/Training'))
+const ZetamacPage = lazy(() => import('./pages/Zetamac'))
 const RoadmapPage = lazy(() => import('./pages/Roadmap'))
 const NeetCodePage = lazy(() => import('./pages/NeetCode'))
 const LibraryPage = lazy(() => import('./pages/Library'))
@@ -14,6 +14,11 @@ const SettingsPage = lazy(() => import('./pages/Settings'))
 
 function PageFallback() {
   return <div className="flex-1 animate-pulse rounded-4xl bg-white/60" aria-busy="true" aria-label="Loading" />
+}
+
+function TrainingRedirect() {
+  const { search } = useLocation()
+  return <Navigate to={{ pathname: '/zetamac', search }} replace />
 }
 
 export default function App() {
@@ -25,7 +30,7 @@ export default function App() {
           [
             ['calendar', CalendarPage],
             ['tasks', TasksPage],
-            ['training', TrainingPage],
+            ['zetamac', ZetamacPage],
             ['neetcode', NeetCodePage],
             ['library', LibraryPage],
             ['roadmap', RoadmapPage],
@@ -42,6 +47,8 @@ export default function App() {
             }
           />
         ))}
+        {/* Training was renamed Zetamac: old links (and ?autostart=1) land there. */}
+        <Route path="training" element={<TrainingRedirect />} />
         {/* The journal became the calendar: old links land there. */}
         <Route path="journal" element={<Navigate to="/calendar" replace />} />
         <Route path="*" element={<Navigate to="/" replace />} />

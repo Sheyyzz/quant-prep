@@ -1,6 +1,6 @@
 import { subDays } from 'date-fns'
 import type { Session } from '@/data/types'
-import { minutesOf, toISODate } from './dates'
+import { formatMinutes, minutesOf, toISODate } from './dates'
 
 /**
  * The calendar is the journal: time spent is DERIVED from sessions, never stored.
@@ -140,3 +140,30 @@ export function durationInput(min?: number): string {
   const m = min % 60
   return h ? `${h}h${m ? String(m).padStart(2, '0') : ''}` : `${m}m`
 }
+
+export interface RangeTotals {
+  /** Done minutes in the range. */
+  total: number
+  /** Goal (or planned) minutes for the range; 0 = none. */
+  goalMin: number
+  /** Sessions done in the range. */
+  sessionsDone: number
+}
+
+export function rangeTotals(
+  sessions: Session[],
+  now: Date,
+  from: string,
+  to: string,
+  goalMin: number,
+): RangeTotals {
+  const total = doneTime(sessions, now, { from, to }).total
+  const sessionsDone = sessions.filter((s) => s.date >= from && s.date <= to && sessionState(s, now) === 'done').length
+  return { total, goalMin, sessionsDone }
+}
+
+/** "6h10 / 12 h" — the goal is rounded to the hour. */
+export function goalLabel(goalMin: number) {
+  return goalMin % 60 === 0 ? `${goalMin / 60} h` : formatMinutes(goalMin)
+}
+

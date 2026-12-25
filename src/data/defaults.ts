@@ -1,6 +1,6 @@
 import { addDays, startOfWeek, subDays } from 'date-fns'
 import { hhmmFromMinutes, toISODate, WEEK_OPTS } from '@/lib/dates'
-import { SCHEMA_VERSION, type AppData, type DrillScore, type Milestone, type NeetcodeEntry, type Profile, type Session, type Subject, type Task } from './types'
+import { SCHEMA_VERSION, type AppData, type DrillRanges, type DrillScore, type Milestone, type NeetcodeEntry, type Profile, type Session, type Subject, type Task } from './types'
 
 export const APPLICATIONS_OPEN: string = '2027-07-01'
 
@@ -37,13 +37,13 @@ type MilestoneSeed = Omit<Milestone, 'done' | 'doneAt' | 'order'>
 
 export const DEFAULT_MILESTONES: MilestoneSeed[] = [
   { id: 'ms-greenbook-1', month: '2027-01', tracks: ['trader', 'researcher', 'dev'], title: 'Green Book — chapters 1–3', description: 'Brain teasers, calculus & linear algebra, probability theory basics.' },
-  { id: 'ms-zetamac-35', month: '2027-01', tracks: ['trader', 'researcher'], title: 'Zetamac 35+', description: 'Best score of 35 or more (built-in drill or zetamac.com).', autoProgress: 'zetamac:35' },
+  { id: 'ms-zetamac-35', month: '2027-01', tracks: ['trader', 'researcher'], title: 'Zetamac 35+', description: 'Best classic score of 35 or more (Zetamac tab, classic settings, or zetamac.com).', autoProgress: 'zetamac:35' },
   { id: 'ms-portswigger-1', month: '2027-01', tracks: ['cyber'], title: 'PortSwigger Academy — SQLi & XSS', description: 'All apprentice + practitioner labs for both topics.' },
   { id: 'ms-neetcode-50', month: '2027-02', tracks: ['dev', 'trader', 'researcher'], title: 'NeetCode 150 — first 50', description: 'Arrays, two pointers, sliding window, stack, binary search.', autoProgress: 'neetcode:50' },
   { id: 'ms-greenbook-full', month: '2027-02', tracks: ['trader', 'researcher', 'dev'], title: 'Green Book — full', description: 'Every section solved — tracked in the Library.', autoProgress: 'book:green-book' },
   { id: 'ms-heard', month: '2027-03', tracks: ['trader', 'researcher'], title: 'Heard on the Street', description: 'Quantitative questions, all sections, with timed redo.' },
   { id: 'ms-ctf-1', month: '2027-03', tracks: ['cyber'], title: 'First CTF (team)', description: 'Play a weekend CTF and write up 3 challenges.' },
-  { id: 'ms-zetamac-50', month: '2027-04', tracks: ['trader', 'researcher'], title: 'Zetamac 50+', description: '5 runs in a row at 50+ (built-in drill or zetamac.com).', autoProgress: 'zetamac:50' },
+  { id: 'ms-zetamac-50', month: '2027-04', tracks: ['trader', 'researcher'], title: 'Zetamac 50+', description: '5 classic runs in a row at 50+ (Zetamac tab, classic settings, or zetamac.com).', autoProgress: 'zetamac:50' },
   { id: 'ms-natenberg', month: '2027-04', tracks: ['trader'], title: 'Natenberg — Option Volatility & Pricing', description: 'Parts I–III, Greeks and volatility trading strategies.' },
   { id: 'ms-shreve', month: '2027-04', tracks: ['researcher'], title: 'Shreve — Stochastic Calculus I', description: 'Binomial model, martingales, risk-neutral pricing.' },
   { id: 'ms-portswigger-2', month: '2027-04', tracks: ['cyber'], title: 'PortSwigger Academy — full apprentice path', description: 'Auth, access control, SSRF, deserialization.' },
@@ -190,6 +190,20 @@ export function demoData(today = new Date(), profile: Profile = DEFAULT_PROFILE)
       source: i % 4 === 3 ? 'zetamac' : 'builtin',
     })
   }
+  // Built-in runs carry their setting and a per-operation breakdown (+ fastest, ÷ slowest).
+  const OP_SEC: [string, number][] = [['+', 1.6], ['−', 2.1], ['×', 3.0], ['÷', 3.4]]
+  const ranges: DrillRanges = { add: { a: [2, 100], b: [2, 100] }, mul: { a: [2, 12], b: [2, 100] } }
+  for (const d of drills) {
+    if (d.source === 'zetamac') continue
+    d.ranges = ranges
+    const per = Math.floor(d.score / 4)
+    d.opStats = OP_SEC.map(([op, sec], k) => ({ op, count: k === 0 ? d.score - per * 3 : per, avgSec: +(sec + (rand() - 0.5) * 0.4).toFixed(2) }))
+  }
+  // Two practice runs (other settings): they keep their own best, outside the classic stats.
+  drills.push(
+    { id: 'demo-p1', date: subDays(today, 5).toISOString(), score: 31, durationSec: 60, ops: ['×', '÷'], source: 'builtin', ranges, opStats: [{ op: '×', count: 16, avgSec: 1.8 }, { op: '÷', count: 15, avgSec: 2.1 }] },
+    { id: 'demo-p2', date: subDays(today, 9).toISOString(), score: 58, durationSec: 120, ops: ['+', '−'], source: 'builtin', ranges, opStats: [{ op: '+', count: 30, avgSec: 1.9 }, { op: '−', count: 28, avgSec: 2.3 }] },
+  )
 
   // Demo scores already reach 35+: that milestone starts checked.
   const milestones = defaultMilestones().map((m) => (m.id === 'ms-zetamac-35' ? { ...m, done: true, doneAt: subDays(today, 20).toISOString() } : m))

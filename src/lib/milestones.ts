@@ -1,12 +1,16 @@
 import { bookStats, getBook } from '@/data/books'
 import { NEETCODE_TOTAL, type AppData, type AutoProgress, type DrillScore, type NeetcodeEntry } from '@/data/types'
+import { isClassicRun } from './drill'
 
 export const ZETAMAC_GOAL = 50
 export const ZETAMAC_RUNS = 5
 
-/** Consecutive most-recent runs at or above the goal (built-in and zetamac.com scores alike). */
+/**
+ * Consecutive most-recent classic runs at or above the goal (classic built-in runs and zetamac.com
+ * scores; practice settings are left out).
+ */
 export function goalStreak(drills: DrillScore[], goal = ZETAMAC_GOAL) {
-  const sorted = [...drills].sort((a, b) => b.date.localeCompare(a.date))
+  const sorted = drills.filter(isClassicRun).sort((a, b) => b.date.localeCompare(a.date))
   let n = 0
   for (const d of sorted) {
     if (d.score >= goal) n++
@@ -42,9 +46,9 @@ function bookPercent(bookId: string, data: AppData) {
 
 export const AUTO_LABEL: Record<string, string> = {
   none: 'Manual only',
-  'zetamac:35': 'Zetamac: best score ≥ 35',
-  'zetamac:50': `Zetamac: ${ZETAMAC_RUNS} runs in a row ≥ ${ZETAMAC_GOAL}`,
-  zetamac50: `Zetamac: ${ZETAMAC_RUNS} runs in a row ≥ ${ZETAMAC_GOAL}`,
+  'zetamac:35': 'Zetamac: best classic score ≥ 35',
+  'zetamac:50': `Zetamac: ${ZETAMAC_RUNS} classic runs in a row ≥ ${ZETAMAC_GOAL}`,
+  zetamac50: `Zetamac: ${ZETAMAC_RUNS} classic runs in a row ≥ ${ZETAMAC_GOAL}`,
   'neetcode:50': 'NeetCode 150: 50 problems solved',
   'neetcode:150': 'NeetCode 150: all 150 solved',
   'book:green-book': 'Green Book: 100% sections solved',
@@ -66,8 +70,8 @@ export function autoState(auto: AutoProgress | undefined, data: AppData): AutoSt
       const streak = Math.min(ZETAMAC_RUNS, goalStreak(data.drills, goal))
       return { ratio: streak / ZETAMAC_RUNS, label: `${streak} / ${ZETAMAC_RUNS} runs ≥ ${goal}`, met: streak >= ZETAMAC_RUNS }
     }
-    // Lower bar: reach it once (best score on any run, built-in or zetamac.com).
-    const best = data.drills.reduce((m, d) => Math.max(m, d.score), 0)
+    // Lower bar: reach it once (best classic score, built-in or zetamac.com).
+    const best = data.drills.reduce((m, d) => (isClassicRun(d) ? Math.max(m, d.score) : m), 0)
     return { ratio: Math.min(1, best / goal), label: `best ${best} / ${goal}`, met: best >= goal }
   }
   const nc = neetcodeGoal(auto)

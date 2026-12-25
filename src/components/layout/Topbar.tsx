@@ -4,7 +4,7 @@ import { format } from 'date-fns'
 import { BookOpen, Calendar, CheckSquare, Play, Search } from 'lucide-react'
 import { useData, useSubjects } from '@/data/hooks'
 import { useLiveSession } from '@/data/live'
-import { fromISODate } from '@/lib/dates'
+import { formatTime, fromISODate } from '@/lib/dates'
 import { cn, initials } from '@/lib/utils'
 import { LivePill } from '../LivePill'
 import { SubjectDot } from '../SubjectChip'
@@ -46,7 +46,7 @@ function GlobalSearch() {
           key: s.id,
           kind: 'Session',
           label: s.title,
-          sub: `Session · ${format(fromISODate(s.date), 'EEE, MMM d')} · ${s.start}`,
+          sub: `Session · ${format(fromISODate(s.date), 'EEE, MMM d')} · ${formatTime(s.start)}`,
           to: `/calendar?date=${s.date}`,
           color: get(s.subjectId).color,
         })

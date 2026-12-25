@@ -18,6 +18,7 @@ import {
 import { EmptyState } from '@/components/EmptyState'
 import { PageHeader } from '@/components/PageHeader'
 import { SubjectDot, SubjectTag } from '@/components/SubjectChip'
+import { subjectColors } from '@/lib/colors'
 import { TaskDialog } from '@/components/TaskDialog'
 import { Badge } from '@/components/ui/badge'
 import { Button } from '@/components/ui/button'
@@ -27,7 +28,7 @@ import { useToast } from '@/components/ui/toast-context'
 import { useData, useSubjects } from '@/data/hooks'
 import { useLiveSession } from '@/data/live'
 import type { Task } from '@/data/types'
-import { formatMinutes, fromISODate, todayISO, toISODate, WEEK_OPTS } from '@/lib/dates'
+import { formatMinutes, formatTime, formatTimeRange, fromISODate, todayISO, toISODate, WEEK_OPTS } from '@/lib/dates'
 import { isOverdue } from '@/lib/stats'
 import { doneTime, nextFreeSlot, sessionState } from '@/lib/time'
 import { cn, uid } from '@/lib/utils'
@@ -289,7 +290,7 @@ function TaskRow({
     upsert('sessions', { id, ...slot, title: task.title, subjectId: task.subjectId ?? data.subjects[0]?.id ?? '', taskId: task.id })
     toast({
       title: 'Session planned',
-      description: `${format(fromISODate(slot.date), 'EEE, MMM d')} · ${slot.start}–${slot.end}`,
+      description: `${format(fromISODate(slot.date), 'EEE, MMM d')} · ${formatTimeRange(slot.start, slot.end)}`,
       action: { label: 'Undo', onClick: () => remove('sessions', id) },
     })
   }
@@ -332,7 +333,7 @@ function TaskRow({
           )}
           {next && !task.done && (
             <span className="text-txt-tertiary">
-              Next: {next.date === today ? 'today' : format(fromISODate(next.date), 'EEE d')} {next.start}
+              Next: {next.date === today ? 'today' : format(fromISODate(next.date), 'EEE d')} {formatTime(next.start)}
             </span>
           )}
         </span>
@@ -500,7 +501,7 @@ function WeekProgress() {
                 </span>
               </div>
               <div className="h-1.5 overflow-hidden rounded-full bg-callout" role="progressbar" aria-label={s.name} aria-valuenow={done} aria-valuemax={total}>
-                <div className="h-full rounded-full bg-royal transition-[width] duration-500" style={{ width: `${(done / total) * 100}%` }} />
+                <div className="h-full rounded-full transition-[width] duration-500" style={{ width: `${(done / total) * 100}%`, background: subjectColors(s.color).gradient }} />
               </div>
             </li>
           ))}

@@ -8,6 +8,8 @@ export type Op = '+' | '−' | '×' | '÷'
 export const OPS: Op[] = ['+', '−', '×', '÷']
 export const OP_NAME: Record<Op, string> = { '+': 'Addition', '−': 'Subtraction', '×': 'Multiplication', '÷': 'Division' }
 
+import type { DrillScore } from '@/data/types'
+
 export type Range = [number, number]
 
 export interface DrillConfig {
@@ -22,6 +24,83 @@ export const DEFAULT_CONFIG: DrillConfig = {
   ops: ['+', '−', '×', '÷'],
   add: { a: [2, 100], b: [2, 100] },
   mul: { a: [2, 12], b: [2, 100] },
+}
+
+/* ---------- settings: classic vs practice, best per setting ---------- */
+
+const rangeKey = (r: { a: Range; b: Range }) => `${r.a.join('-')}x${r.b.join('-')}`
+const sameRanges = (x: { a: Range; b: Range }, y: { a: Range; b: Range }) => rangeKey(x) === rangeKey(y)
+
+/** A setting's identity: duration + operations + ranges. */
+export function configKey(cfg: Pick<DrillConfig, 'durationSec' | 'ops' | 'add' | 'mul'>): string {
+  const ops = OPS.filter((o) => cfg.ops.includes(o)).join('')
+  return `${cfg.durationSec}|${ops}|${rangeKey(cfg.add)}|${rangeKey(cfg.mul)}`
+}
+
+/**
+ * The classic Zetamac game: 120 s, + − × ÷, default ranges. Only classic runs (and scores logged
+ * from zetamac.com) count for “Best · classic”, the Zetamac 50+ streak and the roadmap milestones.
+ */
+export function isClassicConfig(cfg: Pick<DrillConfig, 'durationSec' | 'ops' | 'add' | 'mul'>): boolean {
+  return (
+    cfg.durationSec === DEFAULT_CONFIG.durationSec &&
+    OPS.every((o) => cfg.ops.includes(o)) &&
+    cfg.ops.length === OPS.length &&
+    sameRanges(cfg.add, DEFAULT_CONFIG.add) &&
+    sameRanges(cfg.mul, DEFAULT_CONFIG.mul)
+  )
+}
+
+/** The setting a run was played with (missing fields = the defaults, as migrated). */
+export function runConfig(run: DrillScore): Pick<DrillConfig, 'durationSec' | 'ops' | 'add' | 'mul'> {
+  const ops = run.ops?.length ? OPS.filter((o) => run.ops!.includes(o)) : [...OPS]
+  return {
+    durationSec: run.durationSec,
+    ops,
+    add: run.ranges?.add ?? DEFAULT_CONFIG.add,
+    mul: run.ranges?.mul ?? DEFAULT_CONFIG.mul,
+  }
+}
+
+export function isClassicRun(run: DrillScore): boolean {
+  return run.source === 'zetamac' || isClassicConfig(runConfig(run))
+}
+
+export const runKey = (run: DrillScore) => (run.source === 'zetamac' ? configKey(DEFAULT_CONFIG) : configKey(runConfig(run)))
+
+/** Best score among runs with the same setting (classic includes zetamac.com scores). */
+export function bestFor(drills: DrillScore[], key: string, before?: string): number {
+  return drills.reduce((m, d) => (runKey(d) === key && (!before || d.date < before) ? Math.max(m, d.score) : m), 0)
+}
+
+/** Runs played with the classic setting or logged from zetamac.com. */
+export const classicRuns = (drills: DrillScore[]) => drills.filter(isClassicRun)
+
+/** Ranges stored with a built-in run. */
+export const rangesOf = (cfg: Pick<DrillConfig, 'add' | 'mul'>) => ({ add: { a: [...cfg.add.a] as Range, b: [...cfg.add.b] as Range }, mul: { a: [...cfg.mul.a] as Range, b: [...cfg.mul.b] as Range } })
+
+/**
+ * Slowest operation over the last 10 complete built-in runs, by average time per correct answer.
+ * Only operations with at least `minSolved` answers count, and at least two must qualify.
+ */
+export function weakestOp(drills: DrillScore[], minSolved = 5): { op: Op; avgSec: number; count: number } | null {
+  const recent = [...drills]
+    .filter((d) => d.source !== 'zetamac' && d.opStats?.length)
+    .sort((a, b) => b.date.localeCompare(a.date))
+    .slice(0, 10)
+  const agg = OPS.map((op) => {
+    let count = 0
+    let total = 0
+    for (const d of recent)
+      for (const s of d.opStats ?? [])
+        if (s.op === op && s.count) {
+          count += s.count
+          total += s.avgSec * s.count
+        }
+    return { op, count, avgSec: count ? total / count : 0 }
+  }).filter((x) => x.count >= minSolved)
+  if (agg.length < 2) return null
+  return agg.sort((a, b) => b.avgSec - a.avgSec)[0]
 }
 
 export interface Problem {
