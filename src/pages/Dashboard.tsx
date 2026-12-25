@@ -14,7 +14,7 @@ import { bookStats, flatProblems, GREEN_BOOK } from '@/data/books'
 import { useData, useSubjects } from '@/data/hooks'
 import { useLiveSession } from '@/data/live'
 import { NEETCODE_TOTAL, type Session, type Task } from '@/data/types'
-import { daysUntil, formatMinutes, formatTime, formatTimeRange, fromISODate, todayISO, toISODate, WEEK_OPTS } from '@/lib/dates'
+import { daysUntil, formatMinutes, formatTime, fromISODate, todayISO, toISODate, WEEK_OPTS } from '@/lib/dates'
 import { BOOK_PDF_KEY, getFile } from '@/lib/idb'
 import { neetcodeSolved } from '@/lib/milestones'
 import { thisWeekStartISO } from '@/lib/stats'
@@ -264,7 +264,7 @@ function ScheduleCard({
   onAdd: (date: string) => void
   onEdit: (s: Session) => void
 }) {
-  const { upsert, remove } = useData()
+  const { data, upsert, remove } = useData()
   const { get } = useSubjects()
   const { start } = useLiveSession()
   const toast = useToast()
@@ -349,29 +349,40 @@ function ScheduleCard({
             const counted = countedMinutes(s, now)
             const left = Math.max(1, Math.ceil((sessionDate(s.date, s.end).getTime() - now.getTime()) / 60000))
             const startsIn = Math.max(1, Math.ceil((sessionDate(s.date, s.start).getTime() - now.getTime()) / 60000))
+            const task = s.taskId ? data.tasks.find((t) => t.id === s.taskId) : undefined
             return (
               <li
                 key={s.id}
                 data-state={state}
                 className={cn(
-                  'flex items-center gap-3 rounded-md px-2 py-1.5',
+                  'flex items-start gap-3 rounded-md px-2 py-2',
                   state === 'current' ? 'bg-callout' : 'hover:bg-subtle',
                   state === 'skipped' && 'opacity-60',
                 )}
               >
-                <button type="button" onClick={() => onEdit(s)} className="flex min-w-0 flex-1 items-center gap-3 text-left">
-                  <span className="tabular w-11 shrink-0 text-[13px] text-txt-secondary">{formatTime(s.start)}</span>
-                  <span className="flex min-w-0 flex-1 items-center gap-2">
+                {/* Two levels: the title on its own line, then subject · end time · linked task. */}
+                <button type="button" onClick={() => onEdit(s)} className="flex min-w-0 flex-1 items-start gap-3 text-left">
+                  <span className="tabular w-11 shrink-0 text-[13px] leading-[22px] text-txt-secondary">{formatTime(s.start)}</span>
+                  <span className="flex min-w-0 flex-1 flex-col gap-1">
                     <span
                       className={cn(
-                        'truncate text-[15px]',
+                        'truncate text-[15px] leading-[22px]',
                         state === 'done' && 'text-txt-secondary',
                         state === 'skipped' && 'text-txt-tertiary line-through',
                       )}
+                      title={s.title}
                     >
                       {s.title}
                     </span>
-                    <SubjectTag subject={subject} className="hidden self-center sm:inline-flex" />
+                    <span className="flex min-w-0 items-center gap-2 text-xs text-txt-secondary">
+                      <SubjectTag subject={subject} className="self-center" />
+                      <span className="tabular shrink-0">until {formatTime(s.end)}</span>
+                      {task && (
+                        <span className="min-w-0 truncate" title={`Task · ${task.title}`}>
+                          · Task · {task.title}
+                        </span>
+                      )}
+                    </span>
                   </span>
                 </button>
                 {state === 'done' ? (
@@ -403,9 +414,7 @@ function ScheduleCard({
                     </button>
                   </span>
                 ) : (
-                  <span className="tabular shrink-0 text-xs text-txt-secondary">
-                    {formatTimeRange(s.start, s.end)} · {formatMinutes(plannedMinutes(s))}
-                  </span>
+                  <span className="tabular shrink-0 text-xs leading-[22px] text-txt-secondary">{formatMinutes(plannedMinutes(s))}</span>
                 )}
               </li>
             )
