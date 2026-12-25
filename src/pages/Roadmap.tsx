@@ -1,5 +1,5 @@
-import { useEffect, useMemo, useState, type FormEvent } from 'react'
-import { differenceInMinutes, format, parse } from 'date-fns'
+import { useMemo, useState, type FormEvent } from 'react'
+import { format, parse } from 'date-fns'
 import { ArrowDown, ArrowUp, Check, Flag, Pencil, Plus, RotateCcw, Tags, Trash2, Zap } from 'lucide-react'
 import { ConfirmDialog } from '@/components/ConfirmDialog'
 import { EmptyState } from '@/components/EmptyState'
@@ -14,6 +14,7 @@ import { Segmented } from '@/components/ui/tabs'
 import { useToast } from '@/components/ui/toast-context'
 import { defaultMilestones } from '@/data/defaults'
 import { useData, useTracks } from '@/data/hooks'
+import { Countdowns } from '@/components/roadmap/Countdowns'
 import { FocusPanel } from '@/components/roadmap/FocusPanel'
 import { TracksDialog } from '@/components/roadmap/TracksDialog'
 import { sortMilestones } from '@/data/normalize'
@@ -199,7 +200,7 @@ export default function RoadmapPage() {
         )}
       </div>
       <aside className="flex min-w-0 flex-col gap-6">
-        <Countdown target={data.profile.targetDate} />
+        <Countdowns editing={editing} />
         <FocusPanel
           trackId={focusTrack}
           editing={editing}
@@ -313,38 +314,6 @@ function MilestoneRow({
           </Button>
         </div>
       )}
-    </div>
-  )
-}
-
-function Countdown({ target }: { target: string }) {
-  const [now, setNow] = useState(() => new Date())
-  useEffect(() => {
-    const t = window.setInterval(() => setNow(new Date()), 30_000)
-    return () => window.clearInterval(t)
-  }, [])
-  const total = Math.max(0, differenceInMinutes(fromISODate(target), now))
-  const days = Math.floor(total / 1440)
-  const hours = Math.floor((total % 1440) / 60)
-  const mins = total % 60
-  return (
-    <div className="flex flex-col gap-3 rounded-lg border border-border p-5">
-      <h2 className="flex items-center gap-2 text-[15px] font-semibold">
-        <Flag className="size-4" /> Applications open
-      </h2>
-      <div className="grid grid-cols-3 gap-2" role="timer" aria-label={`${days} days, ${hours} hours, ${mins} minutes left`}>
-        {[
-          [days, 'days'],
-          [hours, 'hours'],
-          [mins, 'min'],
-        ].map(([v, l]) => (
-          <div key={l} className="rounded-md bg-subtle py-3 text-center">
-            <p className="tabular text-[28px] font-semibold leading-none">{String(v).padStart(2, '0')}</p>
-            <p className="mt-1.5 text-xs text-txt-secondary">{l}</p>
-          </div>
-        ))}
-      </div>
-      <p className="text-xs text-txt-secondary">Target: {format(fromISODate(target), 'MMMM d, yyyy')} · summer internships</p>
     </div>
   )
 }
