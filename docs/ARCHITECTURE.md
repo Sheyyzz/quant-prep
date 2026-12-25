@@ -17,7 +17,8 @@ quant-prep/
 │   │   ├── dates.ts            ← date helpers (ISO yyyy-MM-dd, HH:mm, 24-hour formatting)
 │   │   ├── stats.ts            ← derived stats (hours/day, totals, streaks)
 │   │   ├── drill.ts            ← drill problem generator, settings (classic vs practice), best per setting, weakest op
-│   │   └── milestones.ts       ← auto-progress rules (classic runs only for Zetamac)
+│   │   ├── milestones.ts       ← auto-complete rules: parse / format / label / progress (classic runs only for Zetamac)
+│   │   └── roadmap.ts          ← milestone placement (drag and drop), duplicate, month-line progress, roadmap files
 │   ├── data/
 │   │   ├── types.ts            ← domain model (below)
 │   │   ├── defaults.ts         ← default subjects, roadmap milestones, demo data
@@ -36,6 +37,7 @@ quant-prep/
 │   │   ├── layout/             ← AppShell, Sidebar, MobileNav, Topbar
 │   │   ├── SubjectChip.tsx     ← SubjectTag (colour bar, used everywhere), SubjectDot, SubjectChip
 │   │   ├── SessionDialog.tsx   ← create/edit a session, optional task picker
+│   │   ├── roadmap/            ← Roadmap editors (tracks, focus, countdowns, templates, milestone dialog)
 │   │   ├── TimeStats.tsx       ← Calendar side panel: total vs goal, streak, hours by subject
 │   │   ├── LivePill.tsx        ← top-bar indicator + Stop for the live session
 │   │   └── PageHeader.tsx
@@ -53,7 +55,7 @@ quant-prep/
 ## Data model
 
 ```ts
-type Track = 'trader' | 'dev' | 'researcher' | 'cyber'
+type Track = string    // a roadmap track id ('trader', 'dev', 'researcher', 'cyber' by default)
 type ISODate = string   // 'yyyy-MM-dd'
 type HHmm = string      // '14:30'
 
@@ -72,7 +74,17 @@ interface DrillScore{ id; date: string /* ISO datetime */; score: number; durati
                       answers?: { text; answer; op; ms; mistake? }[] }  // built-in runs: every answer, for review
 interface Milestone { id; title; description?; month: 'yyyy-MM'; tracks: Track[] /* [] = all */;
                       order: number; done: boolean; doneAt?: string; targetDate?: ISODate;
-                      autoProgress?: 'none' | `zetamac:${number}` | `neetcode:${number}` | `book:${string}` }
+                      autoProgress?: string     // rule, e.g. 'zetamac:streak:5:50', 'hours:sub-prob:40', 'tasks:linked'
+                      checklist?: { id; text; done }[]; taskIds?: string[] }
+interface RoadmapConfig {                         // everything on the roadmap page but the milestones
+  tracks: { id; label; color }[]                  // customisable (add, rename, recolour, reorder, delete)
+  focus: Record<Track, { id; label; value }[]>    // focus panel rows per track
+  showFocus: boolean
+  countdowns: { id; title; date: ISODate; subtitle? }[]
+  showCountdowns: boolean
+  months: string[]                                // 'yyyy-MM' kept even with no milestone
+  templates: { id; name; createdAt; tracks; focus; milestones }[]
+}
 interface BookProgress { lastPdfPage: number; currentProblemId?: string; readingSeconds: number;
                          statuses: { problemId; status: 'todo'|'solved'|'review'|'skipped'; updatedAt }[] }
 interface NeetcodeEntry { date: string /* ISO datetime */; solved: number /* 0–150 */ }
@@ -87,6 +99,7 @@ interface AppData {
   milestones: Milestone[]
   books: Record<string, BookProgress>   // keyed by book id ('green-book')
   neetcode: NeetcodeEntry[]            // solved-count history, latest = current; same-day updates replace
+  roadmap: RoadmapConfig               // filled with the defaults when missing (older stores and exports)
 }
 ```
 

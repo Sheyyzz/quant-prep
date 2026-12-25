@@ -1,9 +1,11 @@
 import type { HHmm, ISODate } from '@/lib/dates'
 
-export type Track = 'trader' | 'dev' | 'researcher' | 'cyber'
+/** A roadmap track id. The four defaults below can be renamed, removed or joined by others. */
+export type Track = string
 
-export const TRACKS: Track[] = ['trader', 'dev', 'researcher', 'cyber']
-export const TRACK_LABEL: Record<Track, string> = {
+export type DefaultTrack = 'trader' | 'dev' | 'researcher' | 'cyber'
+export const TRACKS: DefaultTrack[] = ['trader', 'dev', 'researcher', 'cyber']
+export const TRACK_LABEL: Record<DefaultTrack, string> = {
   trader: 'Trader',
   dev: 'Dev',
   researcher: 'Researcher',
@@ -112,7 +114,13 @@ export interface DrillRanges {
  * - 'zetamac:<n>': n < 50 → best score ≥ n on any run; n ≥ 50 → 5 runs in a row ≥ n
  *   (built-in or logged zetamac.com scores). Legacy 'zetamac50' = 'zetamac:50'.
  */
-export type AutoProgress = 'none' | 'zetamac50' | `zetamac:${number}` | `neetcode:${number}` | `book:${string}`
+/**
+ * Auto-complete rule, stored as a string (see `src/lib/milestones.ts`):
+ * 'none' · 'zetamac:<n>' (legacy: n < 50 best ≥ n, n ≥ 50 five runs in a row ≥ n) · 'zetamac:best:<n>' ·
+ * 'zetamac:streak:<runs>:<n>' · 'neetcode:<n>' · 'book:<id>' (100 %) · 'book:<id>:<pct>' ·
+ * 'hours:<subjectId>:<h>' · 'tasks:linked' · 'tasks:<subjectId|any>:<n>' · 'checklist'.
+ */
+export type AutoProgress = string
 
 export interface Milestone {
   id: string
@@ -126,6 +134,58 @@ export interface Milestone {
   doneAt?: string
   targetDate?: ISODate
   autoProgress?: AutoProgress
+  /** Sub-steps; their progress shows under the milestone. */
+  checklist?: ChecklistItem[]
+  /** Tasks linked to the milestone (rule 'tasks:linked'). */
+  taskIds?: string[]
+}
+
+export interface ChecklistItem {
+  id: string
+  text: string
+  done: boolean
+}
+
+export interface RoadmapTrack {
+  id: Track
+  label: string
+  color: string
+}
+
+export interface FocusItem {
+  id: string
+  label: string
+  value: string
+}
+
+export interface RoadmapCountdown {
+  id: string
+  title: string
+  date: ISODate
+  subtitle?: string
+}
+
+/** A saved roadmap to start from: tracks, focus and milestones (checks cleared). */
+export interface RoadmapTemplate {
+  id: string
+  name: string
+  createdAt: string
+  tracks: RoadmapTrack[]
+  focus: Record<Track, FocusItem[]>
+  milestones: Milestone[]
+}
+
+/** Everything about the roadmap page besides the milestones themselves. */
+export interface RoadmapConfig {
+  tracks: RoadmapTrack[]
+  /** Focus panel rows, per track id. */
+  focus: Record<Track, FocusItem[]>
+  showFocus: boolean
+  countdowns: RoadmapCountdown[]
+  showCountdowns: boolean
+  /** Months (yyyy-MM) kept on the roadmap even with no milestone. */
+  months: string[]
+  templates: RoadmapTemplate[]
 }
 
 export interface ProblemStatus {
@@ -168,9 +228,11 @@ export interface AppData {
   books: Record<string, BookProgress>
   /** NeetCode 150 solved-count history, oldest first. */
   neetcode: NeetcodeEntry[]
+  /** Tracks, focus panel, countdowns, extra months and templates of the roadmap. */
+  roadmap: RoadmapConfig
 }
 
-export type CollectionKey = Exclude<keyof AppData, 'version' | 'profile' | 'books' | 'neetcode'>
+export type CollectionKey = Exclude<keyof AppData, 'version' | 'profile' | 'books' | 'neetcode' | 'roadmap'>
 export const DATA_KEYS: (keyof AppData)[] = [
   'version',
   'profile',
@@ -181,4 +243,5 @@ export const DATA_KEYS: (keyof AppData)[] = [
   'milestones',
   'books',
   'neetcode',
+  'roadmap',
 ]

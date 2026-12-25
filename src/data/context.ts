@@ -1,5 +1,5 @@
 import { createContext } from 'react'
-import type { AppData, BookProgress, CollectionKey, Profile } from './types'
+import type { AppData, BookProgress, CollectionKey, Profile, RoadmapConfig } from './types'
 
 type Item<K extends CollectionKey> = AppData[K][number]
 
@@ -13,6 +13,8 @@ export interface DataContextValue {
   setCollection<K extends CollectionKey>(key: K, items: AppData[K]): void
   /** Updates one book's reading progress (created empty if missing). */
   setBookProgress(bookId: string, update: (p: BookProgress) => BookProgress): void
+  /** Updates the roadmap settings (tracks, focus, countdowns, months, templates). */
+  setRoadmap(update: (r: RoadmapConfig) => RoadmapConfig): void
   /** Records the NeetCode 150 solved count (an update the same day replaces that day's entry). */
   logNeetcode(solved: number): void
   replaceAll(data: AppData): void

@@ -1,8 +1,10 @@
 import { hhmmFromMinutes, minutesOf } from '@/lib/dates'
 import { DEFAULT_CONFIG, OPS, rangesOf } from '@/lib/drill'
-import { NEETCODE_TOTAL, SCHEMA_VERSION, type AppData, type AutoProgress, type BookProgress, type DrillScore, type LegacyLogEntry, type Milestone, type NeetcodeEntry, type Session, type Subject, type Task } from './types'
+import { defaultRoadmap } from './defaults'
+import { NEETCODE_TOTAL, SCHEMA_VERSION, type AppData, type Profile, type RoadmapConfig, type AutoProgress, type BookProgress, type DrillScore, type LegacyLogEntry, type Milestone, type NeetcodeEntry, type Session, type Subject, type Task } from './types'
 
-const AUTO = /^(none|zetamac50|zetamac:\d{1,3}|neetcode:\d{1,3}|book:[a-z0-9-]+)$/
+const AUTO =
+  /^(none|zetamac50|zetamac:\d{1,3}|zetamac:best:\d{1,3}|zetamac:streak:\d{1,2}:\d{1,3}|neetcode:\d{1,3}|book:[a-z0-9-]+(:\d{1,3})?|hours:[\w-]+:\d{1,4}|tasks:linked|tasks:[\w-]+:\d{1,4}|checklist)$/
 
 export function isAutoProgress(v: unknown): v is AutoProgress {
   return typeof v === 'string' && AUTO.test(v)
@@ -25,8 +27,54 @@ export function normalizeMilestones(list: Milestone[]): Milestone[] {
     if (autoProgress === 'zetamac50') autoProgress = 'zetamac:50' // legacy rule name
     // Default milestones that gained a rule later; 'none' set by the user is kept.
     if (autoProgress === undefined && m.id in LATER_RULES) autoProgress = LATER_RULES[m.id]
-    return { ...m, order, autoProgress }
+    const checklist = Array.isArray(m.checklist)
+      ? m.checklist.filter((c) => !!c && typeof c.text === 'string').map((c) => ({ id: String(c.id), text: c.text, done: !!c.done }))
+      : undefined
+    const taskIds = Array.isArray(m.taskIds) ? m.taskIds.filter((t): t is string => typeof t === 'string') : undefined
+    return { ...m, tracks: Array.isArray(m.tracks) ? m.tracks.filter((t) => typeof t === 'string') : [], order, autoProgress, checklist: checklist?.length ? checklist : undefined, taskIds: taskIds?.length ? taskIds : undefined }
   })
+}
+
+const isRecord = (v: unknown): v is Record<string, unknown> => !!v && typeof v === 'object' && !Array.isArray(v)
+const str = (v: unknown, fallback = '') => (typeof v === 'string' ? v : fallback)
+
+/**
+ * Roadmap settings, filled with the defaults when missing (stores and exports from before
+ * customisable roadmaps): the four tracks, their focus rows and one countdown to the target date.
+ */
+export function normalizeRoadmap(raw: unknown, profile: Profile): RoadmapConfig {
+  const def = defaultRoadmap(profile)
+  if (!isRecord(raw)) return def
+  const tracks = Array.isArray(raw.tracks)
+    ? raw.tracks.filter(isRecord).filter((t) => str(t.id) && str(t.label)).map((t) => ({ id: str(t.id), label: str(t.label), color: str(t.color, '#787774') }))
+    : def.tracks
+  const focus: RoadmapConfig['focus'] = {}
+  if (isRecord(raw.focus))
+    for (const [k, v] of Object.entries(raw.focus))
+      if (Array.isArray(v)) focus[k] = v.filter(isRecord).map((f, i) => ({ id: str(f.id, `focus-${k}-${i}`), label: str(f.label), value: str(f.value) }))
+  const countdowns = Array.isArray(raw.countdowns)
+    ? raw.countdowns.filter(isRecord).filter((c) => /^\d{4}-\d{2}-\d{2}$/.test(str(c.date))).map((c, i) => ({ id: str(c.id, `cd-${i}`), title: str(c.title, 'Countdown'), date: str(c.date), subtitle: typeof c.subtitle === 'string' && c.subtitle ? c.subtitle : undefined }))
+    : def.countdowns
+  const months = Array.isArray(raw.months) ? [...new Set(raw.months.filter((m): m is string => typeof m === 'string' && /^\d{4}-\d{2}$/.test(m)))].sort() : []
+  const templates = Array.isArray(raw.templates)
+    ? raw.templates.filter(isRecord).filter((t) => str(t.id) && str(t.name) && Array.isArray(t.milestones)).map((t) => ({
+        id: str(t.id),
+        name: str(t.name),
+        createdAt: str(t.createdAt, new Date(0).toISOString()),
+        tracks: normalizeRoadmap({ tracks: t.tracks }, profile).tracks,
+        focus: normalizeRoadmap({ focus: t.focus }, profile).focus,
+        milestones: normalizeMilestones(t.milestones as Milestone[]),
+      }))
+    : []
+  return {
+    tracks,
+    focus: isRecord(raw.focus) ? focus : def.focus,
+    showFocus: typeof raw.showFocus === 'boolean' ? raw.showFocus : true,
+    countdowns,
+    showCountdowns: typeof raw.showCountdowns === 'boolean' ? raw.showCountdowns : true,
+    months,
+    templates,
+  }
 }
 
 function normalizeBooks(books: unknown): Record<string, BookProgress> {
@@ -128,14 +176,15 @@ export function normalizeAppData(raw: AppData | (Omit<AppData, 'version'> & { ve
     milestones: normalizeMilestones(data.milestones ?? []),
     books: normalizeBooks(data.books),
     neetcode: normalizeNeetcode((data as { neetcode?: unknown }).neetcode),
+    roadmap: normalizeRoadmap((data as { roadmap?: unknown }).roadmap, data.profile),
   }
 }
 
 /** True when stored data predates the current schema and must be rewritten once migrated. */
-export function needsMigration(raw: { version?: unknown; logs?: unknown; drills?: unknown }): boolean {
+export function needsMigration(raw: { version?: unknown; logs?: unknown; drills?: unknown; roadmap?: unknown }): boolean {
   const drills = Array.isArray(raw.drills) ? (raw.drills as DrillScore[]) : []
   const oldDrill = drills.some((d) => !!d && typeof d === 'object' && (!d.ops?.length || (d.source !== 'zetamac' && !d.ranges)))
-  return raw.version !== SCHEMA_VERSION || raw.logs !== undefined || oldDrill
+  return raw.version !== SCHEMA_VERSION || raw.logs !== undefined || oldDrill || raw.roadmap === undefined
 }
 
 /** Milestones sorted by month, then order. */

@@ -1,6 +1,6 @@
 import { useContext, useMemo } from 'react'
 import { DataContext } from './context'
-import type { Subject } from './types'
+import type { RoadmapTrack, Subject } from './types'
 
 export function useData() {
   const ctx = useContext(DataContext)
@@ -20,4 +20,15 @@ export function useSubjects() {
     const byId = new Map(subjects.map((s) => [s.id, s]))
     return { subjects, byId, get: (id?: string) => (id && byId.get(id)) || FALLBACK }
   }, [subjects])
+}
+
+const NO_TRACK: RoadmapTrack = { id: '', label: 'Unknown track', color: '#A2A5B5' }
+
+/** Roadmap tracks (customisable) with a lookup by id. */
+export function useTracks() {
+  const tracks = useData().data.roadmap.tracks
+  return useMemo(() => {
+    const byId = new Map(tracks.map((t) => [t.id, t]))
+    return { tracks, byId, get: (id?: string) => (id && byId.get(id)) || { ...NO_TRACK, id: id ?? '' } }
+  }, [tracks])
 }
