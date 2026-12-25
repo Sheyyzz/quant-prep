@@ -14,6 +14,7 @@ import { Segmented } from '@/components/ui/tabs'
 import { useToast } from '@/components/ui/toast-context'
 import { defaultMilestones } from '@/data/defaults'
 import { useData, useTracks } from '@/data/hooks'
+import { FocusPanel } from '@/components/roadmap/FocusPanel'
 import { TracksDialog } from '@/components/roadmap/TracksDialog'
 import { sortMilestones } from '@/data/normalize'
 import { type AutoProgress, type Milestone, type Track } from '@/data/types'
@@ -199,18 +200,15 @@ export default function RoadmapPage() {
       </div>
       <aside className="flex min-w-0 flex-col gap-6">
         <Countdown target={data.profile.targetDate} />
-        <section className="flex flex-col gap-4 rounded-lg bg-subtle p-5">
-          <h2 className="text-[15px] font-semibold">{getTrack(focusTrack).label} track focus</h2>
-          {(data.roadmap.focus[focusTrack] ?? []).map((f) => (
-            <div key={f.id}>
-              <p className="text-xs text-txt-secondary">{f.label}</p>
-              <p className="text-[13px] font-medium">{f.value}</p>
-            </div>
-          ))}
-          <Button variant="secondary" onClick={() => setDialog({ open: true })}>
-            <Plus /> Add custom milestone
-          </Button>
-        </section>
+        <FocusPanel
+          trackId={focusTrack}
+          editing={editing}
+          footer={
+            <Button variant="secondary" onClick={() => setDialog({ open: true })}>
+              <Plus /> Add custom milestone
+            </Button>
+          }
+        />
       </aside>
       <TracksDialog open={tracksOpen} onOpenChange={setTracksOpen} />
       <MilestoneDialog
