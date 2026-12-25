@@ -309,7 +309,7 @@ function ScheduleCard({
                     >
                       {s.title}
                     </span>
-                    <SubjectTag subject={subject} className="hidden shrink-0 self-center sm:inline-flex" />
+                    <SubjectTag subject={subject} className="hidden self-center sm:inline-flex" />
                   </span>
                 </button>
                 {state === 'done' ? (
@@ -488,7 +488,7 @@ function UpcomingTasksCard() {
               <li key={t.id} className="flex min-h-10 items-center gap-3 border-b border-border px-2 py-1.5">
                 <Checkbox checked={t.done} onCheckedChange={(v) => toggle(t, v === true)} aria-label={`Mark “${t.title}” as ${t.done ? 'not done' : 'done'}`} />
                 <span className={cn('min-w-0 flex-1 truncate text-sm font-medium', t.done && 'font-normal text-txt-tertiary line-through')}>{t.title}</span>
-                {subject && <SubjectTag subject={subject} className="hidden w-28 shrink-0 sm:inline-flex" />}
+                {subject && <SubjectTag subject={subject} className="hidden sm:inline-flex" />}
                 {!t.done && dueBadge(t, today)}
               </li>
             )

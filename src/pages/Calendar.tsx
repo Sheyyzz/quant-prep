@@ -17,7 +17,7 @@ import { CalendarPlus, ChevronLeft, ChevronRight, GripVertical, Plus, X } from '
 import { EmptyState } from '@/components/EmptyState'
 import { PageHeader } from '@/components/PageHeader'
 import { SessionDialog, type SessionDraft } from '@/components/SessionDialog'
-import { SubjectDot } from '@/components/SubjectChip'
+import { SubjectDot, SubjectTag } from '@/components/SubjectChip'
 import { Heatmap, SubjectBreakdown, TimeSummary } from '@/components/TimeStats'
 import { Badge } from '@/components/ui/badge'
 import { Button } from '@/components/ui/button'
@@ -484,9 +484,8 @@ function SessionCard({ s, now, onEdit, onDelete }: { s: Session; now: Date; onEd
           <SubjectDot color={state === 'skipped' ? '#C9CBD6' : subject.color} />
           {s.title}
         </span>
-        <span className="text-xs text-txt-secondary">
-          {formatTimeRange(s.start, s.end)} · <span className="text-royal">{subject.name}</span>
-        </span>
+        <span className="text-xs text-txt-secondary">{formatTimeRange(s.start, s.end)}</span>
+        <SubjectTag subject={subject} />
         {task && <span className="text-xs text-txt-tertiary">Task · {task.title}</span>}
       </button>
       <div className="flex flex-wrap items-center gap-x-3 gap-y-1">

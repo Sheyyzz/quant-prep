@@ -18,6 +18,7 @@ import {
 import { EmptyState } from '@/components/EmptyState'
 import { PageHeader } from '@/components/PageHeader'
 import { SubjectDot, SubjectTag } from '@/components/SubjectChip'
+import { subjectColors } from '@/lib/colors'
 import { TaskDialog } from '@/components/TaskDialog'
 import { Badge } from '@/components/ui/badge'
 import { Button } from '@/components/ui/button'
@@ -500,7 +501,7 @@ function WeekProgress() {
                 </span>
               </div>
               <div className="h-1.5 overflow-hidden rounded-full bg-callout" role="progressbar" aria-label={s.name} aria-valuenow={done} aria-valuemax={total}>
-                <div className="h-full rounded-full bg-royal transition-[width] duration-500" style={{ width: `${(done / total) * 100}%` }} />
+                <div className="h-full rounded-full transition-[width] duration-500" style={{ width: `${(done / total) * 100}%`, background: subjectColors(s.color).gradient }} />
               </div>
             </li>
           ))}
