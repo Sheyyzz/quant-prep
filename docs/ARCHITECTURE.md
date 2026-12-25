@@ -17,7 +17,8 @@ quant-prep/
 │   │   ├── dates.ts            ← date helpers (ISO yyyy-MM-dd, HH:mm, 24-hour formatting)
 │   │   ├── stats.ts            ← derived stats (hours/day, totals, streaks)
 │   │   ├── drill.ts            ← drill problem generator, settings (classic vs practice), best per setting, weakest op
-│   │   └── milestones.ts       ← auto-progress rules (classic runs only for Zetamac)
+│   │   ├── milestones.ts       ← auto-complete rules: parse / format / label / progress (classic runs only for Zetamac)
+│   │   └── roadmap.ts          ← milestone placement (drag and drop), duplicate, month-line progress, roadmap files
 │   ├── data/
 │   │   ├── types.ts            ← domain model (below)
 │   │   ├── defaults.ts         ← default subjects, roadmap milestones, demo data
@@ -73,7 +74,8 @@ interface DrillScore{ id; date: string /* ISO datetime */; score: number; durati
                       answers?: { text; answer; op; ms; mistake? }[] }  // built-in runs: every answer, for review
 interface Milestone { id; title; description?; month: 'yyyy-MM'; tracks: Track[] /* [] = all */;
                       order: number; done: boolean; doneAt?: string; targetDate?: ISODate;
-                      autoProgress?: 'none' | `zetamac:${number}` | `neetcode:${number}` | `book:${string}` }
+                      autoProgress?: string     // rule, e.g. 'zetamac:streak:5:50', 'hours:sub-prob:40', 'tasks:linked'
+                      checklist?: { id; text; done }[]; taskIds?: string[] }
 interface RoadmapConfig {                         // everything on the roadmap page but the milestones
   tracks: { id; label; color }[]                  // customisable (add, rename, recolour, reorder, delete)
   focus: Record<Track, { id; label; value }[]>    // focus panel rows per track

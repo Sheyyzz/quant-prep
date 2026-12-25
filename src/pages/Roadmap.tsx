@@ -1,12 +1,13 @@
 import { useEffect, useMemo, useState, type DragEvent } from 'react'
 import { format } from 'date-fns'
-import { ArrowDown, ArrowUp, CalendarPlus, Check, Copy, Flag, GripVertical, Pencil, Plus, RotateCcw, Tags, Trash2, Zap } from 'lucide-react'
+import { ArrowDown, ArrowUp, CalendarPlus, Check, Copy, Flag, GripVertical, LayoutTemplate, Pencil, Plus, Tags, Trash2, Zap } from 'lucide-react'
 import { ConfirmDialog } from '@/components/ConfirmDialog'
 import { EmptyState } from '@/components/EmptyState'
 import { PageHeader } from '@/components/PageHeader'
 import { Countdowns } from '@/components/roadmap/Countdowns'
 import { FocusPanel } from '@/components/roadmap/FocusPanel'
 import { MilestoneDialog } from '@/components/roadmap/MilestoneDialog'
+import { TemplatesDialog } from '@/components/roadmap/TemplatesDialog'
 import { TracksDialog } from '@/components/roadmap/TracksDialog'
 import { Badge } from '@/components/ui/badge'
 import { Button } from '@/components/ui/button'
@@ -14,7 +15,6 @@ import { Checkbox } from '@/components/ui/checkbox'
 import { Input } from '@/components/ui/input'
 import { Segmented } from '@/components/ui/tabs'
 import { useToast } from '@/components/ui/toast-context'
-import { defaultMilestones } from '@/data/defaults'
 import { useData, useTracks } from '@/data/hooks'
 import { sortMilestones } from '@/data/normalize'
 import type { Milestone, Track } from '@/data/types'
@@ -67,7 +67,7 @@ export default function RoadmapPage() {
   const [editing, setEditing] = useState(false)
   const [dialog, setDialog] = useState<{ open: boolean; initial?: Milestone; month?: string }>({ open: false })
   const [deleting, setDeleting] = useState<Milestone | null>(null)
-  const [confirmReset, setConfirmReset] = useState(false)
+  const [templatesOpen, setTemplatesOpen] = useState(false)
   const [newMonth, setNewMonth] = useState<string | null>(null)
   const [dragId, setDragId] = useState<string | null>(null)
   const [drop, setDrop] = useState<DropTarget | null>(null)
@@ -168,8 +168,8 @@ export default function RoadmapPage() {
                 <Button size="sm" variant="secondary" onClick={() => setNewMonth(newMonth === null ? currentMonth : null)} aria-expanded={newMonth !== null}>
                   <CalendarPlus /> Add month
                 </Button>
-                <Button size="sm" variant="ghost" className="text-danger hover:bg-danger-soft" onClick={() => setConfirmReset(true)}>
-                  <RotateCcw /> Reset to default roadmap
+                <Button size="sm" variant="secondary" onClick={() => setTemplatesOpen(true)}>
+                  <LayoutTemplate /> Templates
                 </Button>
                 <Button size="sm" onClick={() => setDialog({ open: true })}>
                   <Plus /> Add milestone
@@ -207,9 +207,14 @@ export default function RoadmapPage() {
             title="No milestones"
             description={data.milestones.length ? 'Nothing for this track yet.' : 'Add a milestone or start from a template.'}
             action={
-              <Button size="sm" onClick={() => setDialog({ open: true })}>
-                <Plus /> Add milestone
-              </Button>
+              <div className="flex flex-wrap justify-center gap-2">
+                <Button size="sm" onClick={() => setDialog({ open: true })}>
+                  <Plus /> Add milestone
+                </Button>
+                <Button size="sm" variant="secondary" onClick={() => setTemplatesOpen(true)}>
+                  <LayoutTemplate /> Start from a template
+                </Button>
+              </div>
             }
           />
         ) : (
@@ -334,18 +339,7 @@ export default function RoadmapPage() {
           toast({ title: 'Milestone deleted', tone: 'error', action: { label: 'Undo', onClick: () => upsert('milestones', m) } })
         }}
       />
-      <ConfirmDialog
-        open={confirmReset}
-        onOpenChange={setConfirmReset}
-        title="Reset to the default roadmap?"
-        description="Your custom milestones, edits, order and checks are replaced by the default January → July 2027 list."
-        confirmLabel="Reset roadmap"
-        onConfirm={() => {
-          const previous = data.milestones
-          setCollection('milestones', defaultMilestones())
-          toast({ title: 'Roadmap reset', action: { label: 'Undo', onClick: () => setCollection('milestones', previous) } })
-        }}
-      />
+      <TemplatesDialog open={templatesOpen} onOpenChange={setTemplatesOpen} />
     </div>
   )
 }

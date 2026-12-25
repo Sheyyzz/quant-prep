@@ -1,6 +1,6 @@
 import { addMonths, format, parse } from 'date-fns'
-import { sortMilestones } from '@/data/normalize'
-import type { Milestone } from '@/data/types'
+import { normalizeMilestones, normalizeRoadmap, sortMilestones } from '@/data/normalize'
+import type { Milestone, Profile, RoadmapConfig } from '@/data/types'
 import { uid } from './utils'
 
 export const monthLabel = (m: string, fmt = 'MMM yyyy') => format(parse(m, 'yyyy-MM', new Date()), fmt)
@@ -50,4 +50,39 @@ export function monthSpanProgress(month: string, next: string | undefined, now: 
   const span = end.getTime() - start.getTime()
   if (span <= 0) return now >= end ? 1 : 0
   return Math.min(1, Math.max(0, (now.getTime() - start.getTime()) / span))
+}
+
+/* ---------- templates and roadmap files ---------- */
+
+export const ROADMAP_FILE_KIND = 'quant-prep-roadmap'
+
+/** What a template or a roadmap file carries; checks are cleared. */
+export function snapshot(milestones: Milestone[]): Milestone[] {
+  return milestones.map((m) => ({ ...m, done: false, doneAt: undefined, checklist: m.checklist?.map((c) => ({ ...c, done: false })) }))
+}
+
+/** The roadmap alone (milestones + settings, without saved templates), as a downloadable JSON file. */
+export function exportRoadmap(milestones: Milestone[], roadmap: RoadmapConfig): string {
+  const { templates: _templates, ...config } = roadmap
+  void _templates
+  return JSON.stringify({ kind: ROADMAP_FILE_KIND, version: 1, exportedAt: new Date().toISOString(), roadmap: config, milestones }, null, 2)
+}
+
+/** Reads a roadmap file: milestones and settings, normalised; saved templates are not part of it. */
+export function parseRoadmapFile(text: string, profile: Profile): { ok: true; milestones: Milestone[]; roadmap: Omit<RoadmapConfig, 'templates'> } | { ok: false; error: string } {
+  let raw: unknown
+  try {
+    raw = JSON.parse(text)
+  } catch {
+    return { ok: false, error: 'This file is not valid JSON.' }
+  }
+  if (!raw || typeof raw !== 'object') return { ok: false, error: 'This file is not a roadmap export.' }
+  const r = raw as { kind?: unknown; milestones?: unknown; roadmap?: unknown }
+  if (r.kind !== ROADMAP_FILE_KIND || !Array.isArray(r.milestones)) return { ok: false, error: 'This file is not a Quant Prep roadmap export.' }
+  const valid = r.milestones.every((m) => !!m && typeof m === 'object' && typeof (m as Milestone).title === 'string' && /^\d{4}-\d{2}$/.test(String((m as Milestone).month)) && Array.isArray((m as Milestone).tracks))
+  if (!valid) return { ok: false, error: 'Some milestones in this file are not valid.' }
+  const milestones = normalizeMilestones(r.milestones as Milestone[]).map((m) => ({ ...m, id: m.id || uid('ms-custom-'), done: !!m.done }))
+  const { templates: _t, ...roadmap } = normalizeRoadmap(r.roadmap, profile)
+  void _t
+  return { ok: true, milestones, roadmap }
 }
