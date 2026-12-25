@@ -23,7 +23,6 @@ export function SubjectChip({
   size?: 'md' | 'sm'
 }) {
   const Comp = onClick ? 'button' : 'span'
-  const c = subjectColors(subject.color)
   return (
     <Comp
       type={onClick ? 'button' : undefined}
@@ -32,11 +31,10 @@ export function SubjectChip({
       className={cn(
         'inline-flex shrink-0 items-center gap-2 whitespace-nowrap rounded-lg border font-medium transition-colors',
         size === 'md' ? 'min-h-8 px-2.5 text-[13px]' : 'min-h-6 px-2 text-xs',
-        selected ? 'border-transparent' : 'border-border bg-white text-ink',
+        selected ? 'border-ink/25 bg-callout text-ink' : 'border-border bg-white text-ink',
         onClick && !selected && 'hover:bg-hover',
         className,
       )}
-      style={selected ? { background: c.tint, color: c.text, boxShadow: `inset 0 0 0 1px ${c.from}33` } : undefined}
     >
       <SubjectDot color={subject.color} />
       {subject.name}
@@ -45,24 +43,22 @@ export function SubjectChip({
 }
 
 /**
- * Read-only subject label — Figma “Subject tags”, option F (gradient tint): a 16 % → 5 % gradient
- * towards a neighbour hue, a gradient dot and the text in the colour mixed with the ink.
+ * Read-only subject label — Figma “Subject tags”, option B (color bar), in a compact size: neutral
+ * grey background, a 3 px bar in the subject colour along the left edge, text in the ink.
  * The name is shown in full; it only truncates when its container is narrower than the tag
  * (the full name stays in `title`).
  */
 export function SubjectTag({ subject, className }: { subject: Pick<Subject, 'name' | 'color'>; className?: string }) {
-  const c = subjectColors(subject.color)
   return (
     <span
       data-subject-tag
       title={subject.name}
       className={cn(
-        'inline-flex min-w-0 max-w-full shrink-0 items-center gap-1.5 self-start whitespace-nowrap rounded-lg py-[5px] pl-2.5 pr-3 text-[13px] font-medium leading-4',
+        'inline-flex h-5 min-w-0 max-w-full shrink-0 items-center gap-1.5 self-start overflow-hidden whitespace-nowrap rounded bg-callout pr-2 text-xs leading-4 text-ink',
         className,
       )}
-      style={{ background: c.tint, color: c.text }}
     >
-      <SubjectDot color={subject.color} />
+      <span aria-hidden className="h-full w-[3px] shrink-0" style={{ background: subject.color }} />
       <span className="truncate">{subject.name}</span>
     </span>
   )

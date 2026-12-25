@@ -15,7 +15,7 @@ quant-prep/
 │   ├── lib/
 │   │   ├── utils.ts            ← cn(), uid()
 │   │   ├── dates.ts            ← date helpers (ISO yyyy-MM-dd, HH:mm, 24-hour formatting)
-│   │   ├── colors.ts           ← subject colours: neighbour hue, gradient tint, tag text
+│   │   ├── colors.ts           ← subject colours: neighbour hue, gradients (dots, bars, block stripes)
 │   │   ├── stats.ts            ← derived stats (hours/day, totals, streaks)
 │   │   ├── drill.ts            ← drill problem generator, settings (classic vs practice), best per setting, weakest op
 │   │   └── milestones.ts       ← auto-progress rules (classic runs only for Zetamac)
@@ -35,7 +35,7 @@ quant-prep/
 │   ├── components/
 │   │   ├── ui/                 ← shadcn/ui primitives (button, card, dialog…)
 │   │   ├── layout/             ← AppShell, Sidebar, MobileNav, Topbar
-│   │   ├── SubjectChip.tsx     ← SubjectTag (gradient tint, used everywhere), SubjectDot, SubjectChip
+│   │   ├── SubjectChip.tsx     ← SubjectTag (colour bar, used everywhere), SubjectDot, SubjectChip
 │   │   ├── SessionDialog.tsx   ← create/edit a session, optional task picker
 │   │   ├── TimeStats.tsx       ← Calendar side panel: total vs goal, streak, hours by subject
 │   │   ├── LivePill.tsx        ← top-bar indicator + Stop for the live session
