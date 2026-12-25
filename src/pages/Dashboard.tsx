@@ -14,7 +14,7 @@ import { bookStats, flatProblems, GREEN_BOOK } from '@/data/books'
 import { useData, useSubjects } from '@/data/hooks'
 import { useLiveSession } from '@/data/live'
 import { NEETCODE_TOTAL, type Session, type Task } from '@/data/types'
-import { daysUntil, formatMinutes, fromISODate, todayISO, toISODate, WEEK_OPTS } from '@/lib/dates'
+import { daysUntil, formatMinutes, formatTime, fromISODate, todayISO, toISODate, WEEK_OPTS } from '@/lib/dates'
 import { BOOK_PDF_KEY, getFile } from '@/lib/idb'
 import { neetcodeSolved } from '@/lib/milestones'
 import { thisWeekStartISO } from '@/lib/stats'
@@ -298,7 +298,7 @@ function ScheduleCard({
                 )}
               >
                 <button type="button" onClick={() => onEdit(s)} className="flex min-w-0 flex-1 items-center gap-3 text-left">
-                  <span className="tabular w-11 shrink-0 text-[13px] text-txt-secondary">{s.start}</span>
+                  <span className="tabular w-11 shrink-0 text-[13px] text-txt-secondary">{formatTime(s.start)}</span>
                   <span className="flex min-w-0 flex-1 items-center gap-2">
                     <span
                       className={cn(
@@ -396,7 +396,7 @@ function TaskPrompt({ now }: { now: Date }) {
       <div className="min-w-0 flex-1">
         <p className="text-[15px] font-medium">Done with “{task.title}”?</p>
         <p className="text-xs text-txt-secondary">
-          {session.title} ended at {session.end} · {formatMinutes(total)} spent on it so far
+          {session.title} ended at {formatTime(session.end)} · {formatMinutes(total)} spent on it so far
           {task.estimateMin ? ` / ${formatMinutes(task.estimateMin)}` : ''}
         </p>
       </div>

@@ -1,113 +1,111 @@
-import { addDays, format, isSameWeek, startOfMonth, startOfWeek, endOfMonth, endOfWeek, subWeeks } from 'date-fns'
+import type { ReactNode } from 'react'
+import { Flame, X } from 'lucide-react'
 import { useData, useSubjects } from '@/data/hooks'
-import { formatMinutes, todayISO, toISODate, WEEK_OPTS } from '@/lib/dates'
-import { doneTime, streak } from '@/lib/time'
-import { cn } from '@/lib/utils'
+import { subjectColors } from '@/lib/colors'
+import { formatHM, formatMinutes } from '@/lib/dates'
+import { doneTime, goalLabel, streak, type RangeTotals } from '@/lib/time'
+import { cn, pluralize } from '@/lib/utils'
 
-/** Former Journal stats, now derived from calendar sessions. Shown in the Calendar side panel. */
+/** The blue → violet gradient of goal bars (Figma “Calendar redesign”). */
+export const GOAL_GRADIENT = 'linear-gradient(90deg, #1F3FD1, #8B5CF6)'
 
-function hm(min: number) {
-  const h = Math.floor(min / 60)
-  const m = min % 60
-  return `${h}h ${String(m).padStart(2, '0')}m`
-}
-
-/** Week or month total vs the weekly goal, plus streak. */
-export function TimeSummary({ view, anchor, now }: { view: 'month' | 'week'; anchor: Date; now: Date }) {
-  const { data } = useData()
-  const from = toISODate(view === 'week' ? startOfWeek(anchor, WEEK_OPTS) : startOfMonth(anchor))
-  const to = toISODate(view === 'week' ? endOfWeek(anchor, WEEK_OPTS) : endOfMonth(anchor))
-  const total = doneTime(data.sessions, now, { from, to }).total
-  const goalH = data.profile.weeklyGoalHours
-  // Monthly goal = weekly goal × weeks in the month (approx.)
-  const goalMin = goalH ? Math.round(goalH * 60 * (view === 'week' ? 1 : (endOfMonth(anchor).getDate() / 7))) : 0
-  const s = streak(data.sessions, now)
+/** Thin goal bar in the blue → violet gradient. */
+export function GoalBar({ value, className, label = 'Goal progress' }: { value: number; className?: string; label?: string }) {
+  const pct = Math.max(0, Math.min(100, Math.round(value * 100)))
   return (
-    <div className="flex flex-col gap-3 rounded-lg bg-subtle p-4 text-ink">
-      <div className="flex items-baseline justify-between gap-2">
-        <span className="text-[13px] text-txt-secondary">{view === 'week' ? (isSameWeek(anchor, now, WEEK_OPTS) ? 'This week' : `Week of ${format(startOfWeek(anchor, WEEK_OPTS), 'MMM d')}`) : format(anchor, 'MMMM yyyy')}</span>
-        <span className="text-xs text-txt-secondary">Streak · {s} {s === 1 ? 'day' : 'days'}</span>
-      </div>
-      <p className="tabular text-[28px] font-medium leading-none tracking-[-1px]">
-        {formatMinutes(total)}
-        {goalMin ? <span className="text-[15px] font-normal text-txt-secondary"> / {Math.round(goalMin / 60)} h</span> : null}
-      </p>
-      {goalMin > 0 && (
-        <div className="h-1.5 overflow-hidden rounded-full bg-callout" role="progressbar" aria-label="Goal progress" aria-valuenow={Math.round((total / goalMin) * 100)} aria-valuemin={0} aria-valuemax={100}>
-          <div className="h-full rounded-full bg-royal" style={{ width: `${Math.min(100, (total / goalMin) * 100)}%` }} />
-        </div>
-      )}
-    </div>
+    <span
+      role="progressbar"
+      aria-label={label}
+      aria-valuenow={pct}
+      aria-valuemin={0}
+      aria-valuemax={100}
+      className={cn('block h-1.5 overflow-hidden rounded-full bg-callout', className)}
+    >
+      <span className="block h-full rounded-full" style={{ width: `${pct}%`, background: GOAL_GRADIENT }} />
+    </span>
   )
 }
 
-export function SubjectBreakdown({ from, to, now }: { from?: string; to?: string; now: Date }) {
+/**
+ * Calendar side panel: total vs goal for the range (week, day or month), streak, sessions done and
+ * hours by subject — one bar per subject, in the subject's gradient.
+ */
+export function CalendarPanel({
+  title,
+  totals,
+  from,
+  to,
+  now,
+  onClose,
+  children,
+}: {
+  title: string
+  totals: RangeTotals
+  from: string
+  to: string
+  now: Date
+  onClose: () => void
+  children?: ReactNode
+}) {
   const { data } = useData()
   const { subjects } = useSubjects()
+  const s = streak(data.sessions, now)
   const mins = doneTime(data.sessions, now, { from, to }).bySubject
-  const total = [...mins.values()].reduce((a, b) => a + b, 0)
-  const rows = subjects.map((s) => ({ s, m: mins.get(s.id) ?? 0 })).sort((a, b) => b.m - a.m)
+  const rows = subjects
+    .map((sub) => ({ sub, m: mins.get(sub.id) ?? 0 }))
+    .filter((r) => r.m > 0)
+    .sort((a, b) => b.m - a.m)
+  const max = Math.max(1, ...rows.map((r) => r.m))
   return (
-    <section className="flex flex-col gap-3">
-      <h2 className="text-[15px] font-medium">Hours by subject</h2>
-      {total === 0 ? (
-        <p className="text-[13px] text-txt-secondary">No done time in this range yet.</p>
-      ) : (
-        <>
-          <ul className="flex flex-col gap-2">
+    <aside aria-label="Calendar summary" data-calendar-panel className="flex min-w-0 flex-col gap-5 rounded-xl border border-border bg-white p-5">
+      {children}
+      <div className="flex items-center justify-between gap-2">
+        <h2 className="text-[15px] font-semibold">{title}</h2>
+        <button
+          type="button"
+          onClick={onClose}
+          aria-label="Close panel"
+          title="Close panel"
+          className="grid size-7 place-items-center rounded-md text-txt-secondary hover:bg-hover hover:text-ink"
+        >
+          <X className="size-4" />
+        </button>
+      </div>
+      <div className="flex flex-col gap-3">
+        <p className="tabular text-[34px] font-semibold leading-none tracking-[-1px]" data-panel-total>
+          {formatMinutes(totals.total)}
+          {totals.goalMin > 0 && <span className="text-[13px] font-normal tracking-normal text-txt-secondary"> / {goalLabel(totals.goalMin)}</span>}
+        </p>
+        {totals.goalMin > 0 && <GoalBar value={totals.total / totals.goalMin} />}
+        <p className="flex flex-wrap gap-x-4 gap-y-1 text-[13px] text-txt-secondary">
+          <span className="flex items-center gap-1">
+            <Flame className="size-3.5 text-[#E58A00]" aria-hidden /> Streak {pluralize(s, 'day')}
+          </span>
+          <span>{pluralize(totals.sessionsDone, 'session')} done</span>
+        </p>
+      </div>
+      <section className="flex flex-col gap-3">
+        <h3 className="text-[13px] font-semibold">Hours by subject</h3>
+        {rows.length === 0 ? (
+          <p className="text-[13px] text-txt-secondary">No done time in this range yet.</p>
+        ) : (
+          <ul className="flex flex-col gap-3">
             {rows.map((r) => (
-              <li key={r.s.id} className="flex items-center gap-3 text-xs">
-                <span className="w-24 truncate">{r.s.name}</span>
-                <span className="h-1.5 flex-1 overflow-hidden rounded-full bg-callout" aria-hidden>
-                  <span className="block h-full rounded-full bg-royal" style={{ width: `${(r.m / Math.max(1, rows[0].m)) * 100}%` }} />
+              <li key={r.sub.id} className="flex flex-col gap-1.5" data-subject-row={r.sub.id}>
+                <span className="flex items-baseline justify-between gap-3 text-[13px]">
+                  <span className="min-w-0 truncate" title={r.sub.name}>
+                    {r.sub.name}
+                  </span>
+                  <span className="tabular shrink-0 text-txt-secondary">{formatHM(r.m)}</span>
                 </span>
-                <span className="tabular w-12 text-right font-medium">{hm(r.m)}</span>
+                <span className="block h-1 overflow-hidden rounded-full bg-callout" aria-hidden>
+                  <span className="block h-full rounded-full" style={{ width: `${(r.m / max) * 100}%`, background: subjectColors(r.sub.color).gradient }} />
+                </span>
               </li>
             ))}
           </ul>
-        </>
-      )}
-    </section>
-  )
-}
-
-const LEVELS = ['#F1F1EF', '#DCE3FB', '#B6C4F6', '#8098EE', '#4A68E0', '#1F3FD1']
-
-export function Heatmap({ now, weeks = 12 }: { now: Date; weeks?: number }) {
-  const { data } = useData()
-  const byDate = doneTime(data.sessions, now).byDate
-  const start = startOfWeek(subWeeks(now, weeks - 1), WEEK_OPTS)
-  const today = todayISO()
-  const level = (m: number) => (m === 0 ? 0 : m < 30 ? 1 : m < 60 ? 2 : m < 120 ? 3 : m < 180 ? 4 : 5)
-  return (
-    <section className="flex flex-col gap-3">
-      <div className="flex items-center justify-between">
-        <h2 className="text-[15px] font-medium">Activity</h2>
-        <span className="text-xs text-txt-secondary">last {weeks} weeks</span>
-      </div>
-      <div className="grid grid-flow-col gap-1" style={{ gridTemplateRows: 'repeat(7, minmax(0, 1fr))' }} role="img" aria-label="Study activity heatmap">
-        {Array.from({ length: weeks * 7 }, (_, i) => {
-          const d = addDays(start, i)
-          const iso = toISODate(d)
-          const m = byDate.get(iso) ?? 0
-          const future = iso > today
-          return (
-            <div
-              key={iso}
-              title={future ? undefined : `${format(d, 'EEE, MMM d')} · ${m ? formatMinutes(m) : 'no study'}`}
-              className={cn('aspect-square rounded-[4px]', future && 'opacity-0')}
-              style={{ background: LEVELS[level(m)] }}
-            />
-          )
-        })}
-      </div>
-      <div className="flex items-center gap-1 text-xs text-txt-tertiary">
-        Less
-        {LEVELS.map((c) => (
-          <span key={c} className="size-2.5 rounded-[3px]" style={{ background: c }} />
-        ))}
-        More
-      </div>
-    </section>
+        )}
+      </section>
+    </aside>
   )
 }

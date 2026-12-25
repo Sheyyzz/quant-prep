@@ -28,7 +28,7 @@ import { useToast } from '@/components/ui/toast-context'
 import { useData, useSubjects } from '@/data/hooks'
 import { useLiveSession } from '@/data/live'
 import type { Task } from '@/data/types'
-import { formatMinutes, fromISODate, todayISO, toISODate, WEEK_OPTS } from '@/lib/dates'
+import { formatMinutes, formatTime, formatTimeRange, fromISODate, todayISO, toISODate, WEEK_OPTS } from '@/lib/dates'
 import { isOverdue } from '@/lib/stats'
 import { doneTime, nextFreeSlot, sessionState } from '@/lib/time'
 import { cn, uid } from '@/lib/utils'
@@ -290,7 +290,7 @@ function TaskRow({
     upsert('sessions', { id, ...slot, title: task.title, subjectId: task.subjectId ?? data.subjects[0]?.id ?? '', taskId: task.id })
     toast({
       title: 'Session planned',
-      description: `${format(fromISODate(slot.date), 'EEE, MMM d')} · ${slot.start}–${slot.end}`,
+      description: `${format(fromISODate(slot.date), 'EEE, MMM d')} · ${formatTimeRange(slot.start, slot.end)}`,
       action: { label: 'Undo', onClick: () => remove('sessions', id) },
     })
   }
@@ -333,7 +333,7 @@ function TaskRow({
           )}
           {next && !task.done && (
             <span className="text-txt-tertiary">
-              Next: {next.date === today ? 'today' : format(fromISODate(next.date), 'EEE d')} {next.start}
+              Next: {next.date === today ? 'today' : format(fromISODate(next.date), 'EEE d')} {formatTime(next.start)}
             </span>
           )}
         </span>

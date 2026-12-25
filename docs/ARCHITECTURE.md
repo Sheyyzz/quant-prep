@@ -14,7 +14,8 @@ quant-prep/
 │   ├── index.css               ← Tailwind layers + CSS tokens (shadcn)
 │   ├── lib/
 │   │   ├── utils.ts            ← cn(), uid()
-│   │   ├── dates.ts            ← date helpers (ISO yyyy-MM-dd, HH:mm)
+│   │   ├── dates.ts            ← date helpers (ISO yyyy-MM-dd, HH:mm, 24-hour formatting)
+│   │   ├── colors.ts           ← subject colours: neighbour hue, gradient tint, tag text
 │   │   ├── stats.ts            ← derived stats (hours/day, totals, streaks)
 │   │   └── drill.ts            ← Zetamac-style problem generator
 │   ├── data/
@@ -33,9 +34,9 @@ quant-prep/
 │   ├── components/
 │   │   ├── ui/                 ← shadcn/ui primitives (button, card, dialog…)
 │   │   ├── layout/             ← AppShell, Sidebar, MobileNav, Topbar
-│   │   ├── SubjectChip.tsx
+│   │   ├── SubjectChip.tsx     ← SubjectTag (gradient tint, used everywhere), SubjectDot, SubjectChip
 │   │   ├── SessionDialog.tsx   ← create/edit a session, optional task picker
-│   │   ├── TimeStats.tsx       ← total vs goal, hours by subject, heatmap (Calendar side panel)
+│   │   ├── TimeStats.tsx       ← Calendar side panel: total vs goal, streak, hours by subject
 │   │   ├── LivePill.tsx        ← top-bar indicator + Stop for the live session
 │   │   └── PageHeader.tsx
 │   └── pages/
