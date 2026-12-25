@@ -17,7 +17,8 @@ quant-prep/
 │   │   ├── dates.ts            ← date helpers (ISO yyyy-MM-dd, HH:mm, 24-hour formatting)
 │   │   ├── colors.ts           ← subject colours: neighbour hue, gradient tint, tag text
 │   │   ├── stats.ts            ← derived stats (hours/day, totals, streaks)
-│   │   └── drill.ts            ← Zetamac-style problem generator
+│   │   ├── drill.ts            ← drill problem generator, settings (classic vs practice), best per setting, weakest op
+│   │   └── milestones.ts       ← auto-progress rules (classic runs only for Zetamac)
 │   ├── data/
 │   │   ├── types.ts            ← domain model (below)
 │   │   ├── defaults.ts         ← default subjects, roadmap milestones, demo data
@@ -43,7 +44,7 @@ quant-prep/
 │       ├── Dashboard.tsx
 │       ├── Calendar.tsx
 │       ├── Tasks.tsx
-│       ├── Training.tsx        ← Zetamac-style mental math
+│       ├── Zetamac.tsx         ← arithmetic drill (/zetamac, /training redirects)
 │       ├── NeetCode.tsx        ← neetcode.io in an iframe + solved counter
 │       ├── Library.tsx         ← Green Book reader
 │       ├── Roadmap.tsx
@@ -67,7 +68,8 @@ interface Session   { id; title; date: ISODate; start: HHmm; end: HHmm; subjectI
 interface Task      { id; title; subjectId?; dueDate?: ISODate;  // priority was removed; stored values are dropped on load
                       done: boolean; createdAt: string; completedAt?: string; estimateMin?: number }
 interface DrillScore{ id; date: string /* ISO datetime */; score: number; durationSec: number;
-                      ops?: string[]; source?: 'builtin' | 'zetamac'; opStats?: { op; count; avgSec }[];
+                      ops?: string[]; ranges?: { add: { a; b }; mul: { a; b } };  // setting of the run
+                      source?: 'builtin' | 'zetamac'; opStats?: { op; count; avgSec }[];
                       answers?: { text; answer; op; ms; mistake? }[] }  // built-in runs: every answer, for review
 interface Milestone { id; title; description?; month: 'yyyy-MM'; tracks: Track[] /* [] = all */;
                       order: number; done: boolean; doneAt?: string; targetDate?: ISODate;
@@ -139,5 +141,6 @@ Figma (all desktop screens, dialogs, states, components): https://www.figma.com/
 - Position detection: `printedPage = pdfPage - pdfPageOffset` → chapter/section = last entry with
   `page <= printedPage`; problems on the page = those starting on it plus the one started before it.
 - Milestones with `autoProgress` are checked by `<AutoMilestones />` when their condition becomes met
-  (`book:<id>` at 100% solved, `zetamac:50` after 5 runs in a row ≥ 50, `neetcode:<n>` when the latest
+  (`book:<id>` at 100% solved, `zetamac:50` after 5 classic runs in a row ≥ 50 — classic = 120 s, + − × ÷,
+  default ranges, or a score logged from zetamac.com —, `neetcode:<n>` when the latest
   NeetCode entry is ≥ n). Only the not met → met transition checks a milestone, so it can still be unchecked by hand.

@@ -18,6 +18,7 @@ import { daysUntil, formatMinutes, formatTime, formatTimeRange, fromISODate, tod
 import { BOOK_PDF_KEY, getFile } from '@/lib/idb'
 import { neetcodeSolved } from '@/lib/milestones'
 import { thisWeekStartISO } from '@/lib/stats'
+import { classicRuns } from '@/lib/drill'
 import { countedMinutes, doneTime, plannedMinutes, sessionDate, sessionState, streak } from '@/lib/time'
 import { cn, pluralize, uid } from '@/lib/utils'
 
@@ -162,7 +163,8 @@ function Shortcuts({ live, onStart }: { live?: Session; onStart: () => void }) {
       .catch(() => setHasPdf(false))
   }, [])
 
-  const drills = [...data.drills].sort((a, b) => b.date.localeCompare(a.date))
+  // Classic runs only (120 s, + − × ÷, default ranges, or logged from zetamac.com).
+  const drills = classicRuns(data.drills).sort((a, b) => b.date.localeCompare(a.date))
   const best = drills.reduce((m, d) => Math.max(m, d.score), 0)
   const last = drills[0]?.score
 
@@ -177,7 +179,7 @@ function Shortcuts({ live, onStart }: { live?: Session; onStart: () => void }) {
     <section aria-label="Shortcuts" className="flex flex-col gap-2.5">
       <h2 className="text-xl font-semibold tracking-[-0.3px]">Shortcuts</h2>
       <div className="grid grid-cols-2 gap-3 xl:grid-cols-4">
-      <Tile icon={<Zap />} title="Start drill" to="/training?autostart=1" label="Start a mental math drill now">
+      <Tile icon={<Zap />} title="Start drill" to="/zetamac?autostart=1" label="Start a Zetamac drill now">
         <p className={muted}>
           120 s{best ? ` · best ${best}` : ''}
           {last !== undefined ? ` · last ${last}` : ' · first run'}

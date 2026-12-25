@@ -915,7 +915,7 @@ function TimeGrid({
     <div
       data-time-grid={view}
       className={cn(
-        'flex h-[calc(100dvh-196px)] min-h-[480px] min-w-0 flex-col overflow-hidden rounded-xl border border-border bg-white',
+        'flex h-[calc(100dvh-222px)] min-h-[480px] min-w-0 flex-col overflow-hidden rounded-xl border border-border bg-white',
         gesture && 'select-none',
       )}
     >

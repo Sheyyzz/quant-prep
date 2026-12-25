@@ -82,7 +82,7 @@ export function validateAppData(input: unknown): ValidationResult {
     ),
     // v1 journal: optional, migrated into sessions
     input.logs === undefined ? null : checkArray(input, 'logs', (l) => isISODate(l.date) && typeof l.minutes === 'number' && l.minutes >= 0 && isStr(l.subjectId)),
-    checkArray(input, 'drills', (d) => isStr(d.date) && typeof d.score === 'number' && typeof d.durationSec === 'number' && (d.source === undefined || d.source === 'builtin' || d.source === 'zetamac') && (d.opStats === undefined || Array.isArray(d.opStats)) && (d.answers === undefined || (Array.isArray(d.answers) && d.answers.every((a) => !!a && typeof a === 'object' && isStr((a as Record<string, unknown>).text) && typeof (a as Record<string, unknown>).ms === 'number')))),
+    checkArray(input, 'drills', (d) => isStr(d.date) && typeof d.score === 'number' && typeof d.durationSec === 'number' && (d.source === undefined || d.source === 'builtin' || d.source === 'zetamac') && (d.opStats === undefined || Array.isArray(d.opStats)) && (d.ranges === undefined || (!!d.ranges && typeof d.ranges === 'object')) && (d.answers === undefined || (Array.isArray(d.answers) && d.answers.every((a) => !!a && typeof a === 'object' && isStr((a as Record<string, unknown>).text) && typeof (a as Record<string, unknown>).ms === 'number')))),
     checkArray(
       input,
       'milestones',
