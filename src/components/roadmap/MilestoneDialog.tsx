@@ -4,13 +4,14 @@ import { Check, Plus, Trash2 } from 'lucide-react'
 import { Button } from '@/components/ui/button'
 import { Checkbox } from '@/components/ui/checkbox'
 import { Dialog, DialogContent, DialogFooter, DialogHeader } from '@/components/ui/dialog'
-import { Input, Select, Textarea } from '@/components/ui/input'
+import { Input, Textarea } from '@/components/ui/input'
 import { Field } from '@/components/ui/label'
 import { useToast } from '@/components/ui/toast-context'
 import { useData, useTracks } from '@/data/hooks'
-import type { AutoProgress, ChecklistItem, Milestone, Track } from '@/data/types'
+import type { ChecklistItem, Milestone, Track } from '@/data/types'
 import { isISODate } from '@/lib/dates'
-import { AUTO_LABEL } from '@/lib/milestones'
+import { formatRule, parseRule, ruleIsValid, type Rule } from '@/lib/milestones'
+import { RuleEditor } from './RuleEditor'
 import { monthLabel } from '@/lib/roadmap'
 import { uid } from '@/lib/utils'
 
@@ -37,7 +38,6 @@ export function MilestoneDialog({
   )
 }
 
-const AUTO_OPTIONS: AutoProgress[] = ['none', 'zetamac:35', 'zetamac:50', 'neetcode:50', 'neetcode:150', 'book:green-book']
 
 function MilestoneForm({ initial, defaultTrack, defaultMonth, onDone }: { initial?: Milestone; defaultTrack: Track | 'all'; defaultMonth?: string; onDone: () => void }) {
   const { data, upsert } = useData()
@@ -49,7 +49,8 @@ function MilestoneForm({ initial, defaultTrack, defaultMonth, onDone }: { initia
   const [month, setMonth] = useState(initial?.month ?? defaultMonth ?? format(new Date(), 'yyyy-MM'))
   const [targetDate, setTargetDate] = useState(initial?.targetDate ?? '')
   const [tracks, setTracks] = useState<Track[]>(initial ? initial.tracks : defaultTrack === 'all' ? [] : [defaultTrack])
-  const [auto, setAuto] = useState<AutoProgress>(initial?.autoProgress ?? 'none')
+  const [rule, setRule] = useState<Rule>(() => parseRule(initial?.autoProgress))
+  const [taskIds, setTaskIds] = useState<string[]>(initial?.taskIds ?? [])
   const [checklist, setChecklist] = useState<ChecklistItem[]>(initial?.checklist ?? [])
   const [errors, setErrors] = useState<Record<string, string>>({})
   const allTracks = tracks.length === 0
@@ -60,6 +61,7 @@ function MilestoneForm({ initial, defaultTrack, defaultMonth, onDone }: { initia
     if (!title.trim()) errs.title = 'Name the milestone.'
     if (!/^\d{4}-\d{2}$/.test(month)) errs.month = 'Pick a month.'
     if (targetDate && !isISODate(targetDate)) errs.targetDate = 'Invalid date.'
+    if (!ruleIsValid(rule)) errs.rule = 'Complete the auto-complete rule.'
     setErrors(errs)
     if (Object.keys(errs).length) return
 
@@ -78,9 +80,9 @@ function MilestoneForm({ initial, defaultTrack, defaultMonth, onDone }: { initia
       doneAt: initial?.doneAt,
       targetDate: targetDate || undefined,
       // 'none' is stored explicitly so a deliberate choice survives normalization.
-      autoProgress: auto,
+      autoProgress: formatRule(rule),
       checklist: checklist.filter((c) => c.text.trim()).map((c) => ({ ...c, text: c.text.trim() })),
-      taskIds: initial?.taskIds,
+      taskIds: taskIds.length ? taskIds : undefined,
     }
     if (!next.checklist?.length) next.checklist = undefined
     upsert('milestones', next)
@@ -160,15 +162,8 @@ function MilestoneForm({ initial, defaultTrack, defaultMonth, onDone }: { initia
             <Plus /> Add step
           </Button>
         </fieldset>
-        <Field label="Auto-complete" htmlFor="m-auto">
-          <Select id="m-auto" value={auto} onChange={(e) => setAuto(e.target.value as AutoProgress)}>
-            {(AUTO_OPTIONS.includes(auto) ? AUTO_OPTIONS : [...AUTO_OPTIONS, auto]).map((a) => (
-              <option key={a} value={a}>
-                {AUTO_LABEL[a] ?? a}
-              </option>
-            ))}
-          </Select>
-        </Field>
+        <RuleEditor rule={rule} onChange={setRule} taskIds={taskIds} onTaskIds={setTaskIds} steps={checklist.filter((c) => c.text.trim()).length} />
+        {errors.rule && <p className="text-xs text-danger">{errors.rule}</p>}
         <DialogFooter>
           <Button variant="ghost" onClick={onDone}>
             Cancel

@@ -19,7 +19,7 @@ import { useData, useTracks } from '@/data/hooks'
 import { sortMilestones } from '@/data/normalize'
 import type { Milestone, Track } from '@/data/types'
 import { fromISODate } from '@/lib/dates'
-import { AUTO_LABEL, autoState } from '@/lib/milestones'
+import { autoState, ruleLabel } from '@/lib/milestones'
 import { duplicateMilestone, monthLabel, monthSpanProgress, placeMilestone } from '@/lib/roadmap'
 import { cn } from '@/lib/utils'
 
@@ -384,7 +384,7 @@ function MilestoneRow({
   onDrop: (e: DragEvent) => void
 }) {
   const { data, upsert } = useData()
-  const auto = autoState(m.autoProgress, data)
+  const auto = autoState(m.autoProgress, data, m)
   const steps = m.checklist ?? []
   const stepsDone = steps.filter((c) => c.done).length
   const toggleStep = (id: string, v: boolean) => upsert('milestones', { ...m, checklist: steps.map((c) => (c.id === id ? { ...c, done: v } : c)) })
@@ -421,7 +421,7 @@ function MilestoneRow({
           </ul>
         )}
         {auto && !m.done && (
-          <div className="mt-2 flex items-center gap-2" title={AUTO_LABEL[m.autoProgress ?? 'none']}>
+          <div className="mt-2 flex items-center gap-2" title={ruleLabel(m.autoProgress, data)}>
             <Zap className="size-3.5 shrink-0 text-royal" aria-hidden />
             <div className="h-1.5 w-full max-w-[200px] overflow-hidden rounded-full bg-callout">
               <div className="h-full rounded-full bg-royal" style={{ width: `${auto.ratio * 100}%` }} />

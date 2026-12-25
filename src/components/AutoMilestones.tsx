@@ -16,7 +16,7 @@ export function AutoMilestones() {
   useEffect(() => {
     if (firstRun) return
     for (const m of data.milestones) {
-      const met = !!autoState(m.autoProgress, data)?.met
+      const met = !!autoState(m.autoProgress, data, m)?.met
       const before = wasMet.current.get(m.id)
       wasMet.current.set(m.id, met)
       if (met && before !== true && !m.done) {
