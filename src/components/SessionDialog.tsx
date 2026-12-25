@@ -3,13 +3,13 @@ import { format } from 'date-fns'
 import { Check, Trash2 } from 'lucide-react'
 import { useData, useSubjects } from '@/data/hooks'
 import type { Session } from '@/data/types'
-import { formatTimeRange, fromISODate, hhmmFromMinutes, isHHmm, isISODate, minutesOf, normalizeTime, todayISO } from '@/lib/dates'
+import { formatTimeRange, fromISODate, hhmmFromMinutes, isHHmm, isISODate, minutesOf, todayISO } from '@/lib/dates'
 import { uid } from '@/lib/utils'
 import { SubjectChip } from './SubjectChip'
 import { Button } from './ui/button'
 import { Dialog, DialogContent, DialogFooter, DialogHeader } from './ui/dialog'
 import { Checkbox } from './ui/checkbox'
-import { Input, Textarea, TimeInput } from './ui/input'
+import { Input, Textarea } from './ui/input'
 import { Field } from './ui/label'
 import { useToast } from './ui/toast-context'
 
@@ -43,8 +43,8 @@ function SessionForm({ initial, onDone }: { initial?: SessionDraft; onDone: () =
   const [title, setTitle] = useState(initial?.title ?? '')
   const [subjectId, setSubjectId] = useState(initial?.subjectId ?? subjects[0]?.id ?? '')
   const [date, setDate] = useState(initial?.date ?? todayISO())
-  const [startRaw, setStart] = useState(initial?.start ?? '10:00')
-  const [endRaw, setEnd] = useState(initial?.end ?? hhmmFromMinutes(minutesOf(initial?.start ?? '10:00') + 90))
+  const [start, setStart] = useState(initial?.start ?? '10:00')
+  const [end, setEnd] = useState(initial?.end ?? hhmmFromMinutes(minutesOf(initial?.start ?? '10:00') + 90))
   const [notes, setNotes] = useState(initial?.notes ?? '')
   const [skipped, setSkipped] = useState(initial?.skipped ?? false)
   // A deleted task leaves its sessions unlinked.
@@ -71,8 +71,6 @@ function SessionForm({ initial, onDone }: { initial?: SessionDraft; onDone: () =
   const submit = (e: FormEvent) => {
     e.preventDefault()
     const errs: Record<string, string> = {}
-    const start = normalizeTime(startRaw)
-    const end = normalizeTime(endRaw)
     if (!title.trim()) errs.title = 'Give the session a title.'
     if (!isISODate(date)) errs.date = 'Pick a date.'
     if (!isHHmm(start)) errs.start = 'Invalid time.'
@@ -150,10 +148,10 @@ function SessionForm({ initial, onDone }: { initial?: SessionDraft; onDone: () =
             <Input id="s-date" type="date" value={date} onChange={(e) => setDate(e.target.value)} />
           </Field>
           <Field label="Start" htmlFor="s-start" error={errors.start}>
-            <TimeInput id="s-start" aria-invalid={!!errors.start} value={startRaw} onChange={setStart} />
+            <Input id="s-start" aria-invalid={!!errors.start} type="time" step={300} value={start} onChange={(e) => setStart(e.target.value)} />
           </Field>
           <Field label="End" htmlFor="s-end" error={errors.end}>
-            <TimeInput id="s-end" aria-invalid={!!errors.end} value={endRaw} onChange={setEnd} />
+            <Input id="s-end" aria-invalid={!!errors.end} type="time" step={300} value={end} onChange={(e) => setEnd(e.target.value)} />
           </Field>
         </div>
         <Field label="Notes" htmlFor="s-notes">
