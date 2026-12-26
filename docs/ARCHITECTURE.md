@@ -46,6 +46,7 @@ quant-prep/
 │       ├── Calendar.tsx
 │       ├── Tasks.tsx
 │       ├── Zetamac.tsx         ← arithmetic drill (/zetamac, /training redirects)
+│       ├── Cyber.tsx           ← practice sites: counts, Start now, add / edit (components/cyber/, lib/cyber.ts)
 │       ├── NeetCode.tsx        ← neetcode.io in an iframe + solved counter
 │       ├── Library.tsx         ← Green Book reader
 │       ├── Roadmap.tsx
@@ -87,6 +88,7 @@ interface RoadmapConfig {                         // everything on the roadmap p
 }
 interface BookProgress { lastPdfPage: number; currentProblemId?: string; readingSeconds: number;
                          statuses: { problemId; status: 'todo'|'solved'|'review'|'skipped'; updatedAt }[] }
+interface CyberSite { id; name; url /* http(s) only */; description?; category?; unit; count; goal?; active }
 interface NeetcodeEntry { date: string /* ISO datetime */; solved: number /* 0–150 */ }
 
 interface AppData {
@@ -99,6 +101,7 @@ interface AppData {
   milestones: Milestone[]
   books: Record<string, BookProgress>   // keyed by book id ('green-book')
   neetcode: NeetcodeEntry[]            // solved-count history, latest = current; same-day updates replace
+  cyberSites: CyberSite[]              // Cyber tab, display order; missing → defaults + one-time cyber roadmap upgrade (normalize.ts)
   roadmap: RoadmapConfig               // filled with the defaults when missing (older stores and exports)
 }
 ```
@@ -155,4 +158,4 @@ Figma (all desktop screens, dialogs, states, components): https://www.figma.com/
 - Milestones with `autoProgress` are checked by `<AutoMilestones />` when their condition becomes met
   (`book:<id>` at 100% solved, `zetamac:50` after 5 classic runs in a row ≥ 50 — classic = 120 s, + − × ÷,
   default ranges, or a score logged from zetamac.com —, `neetcode:<n>` when the latest
-  NeetCode entry is ≥ n). Only the not met → met transition checks a milestone, so it can still be unchecked by hand.
+  NeetCode entry is ≥ n, `site:<id>:<n>` when the count of a Cyber site is ≥ n). Only the not met → met transition checks a milestone, so it can still be unchecked by hand.

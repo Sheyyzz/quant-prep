@@ -54,7 +54,7 @@ export function RuleEditor({
   return (
     <fieldset className="flex flex-col gap-2.5">
       <legend className="mb-1 text-xs text-txt-secondary">Auto-complete</legend>
-      <Select aria-label="Auto-complete rule" value={rule.kind} onChange={(e) => onChange(defaultRule(e.target.value as RuleKind, subjects[0]?.id))}>
+      <Select aria-label="Auto-complete rule" value={rule.kind} onChange={(e) => onChange(defaultRule(e.target.value as RuleKind, subjects[0]?.id, data.cyberSites[0]?.id))}>
         {RULE_KINDS.map((k) => (
           <option key={k.kind} value={k.kind}>
             {k.label}
@@ -101,6 +101,22 @@ export function RuleEditor({
           )}
           {rule.kind === 'hours' && <NumberField label="Hours ≥" value={rule.hours} min={1} max={9999} suffix="h (past sessions)" onChange={(n) => patch({ hours: n })} />}
           {rule.kind === 'tasks-count' && <NumberField label="Tasks done ≥" value={rule.count} min={1} max={9999} onChange={(n) => patch({ count: n })} />}
+          {rule.kind === 'site' && (
+            <>
+              <label className="flex items-center gap-2 text-[13px] text-txt-secondary">
+                Site
+                <Select aria-label="Cyber site" value={rule.siteId} onChange={(e) => patch({ siteId: e.target.value })} className="h-8 bg-white">
+                  {!data.cyberSites.some((s) => s.id === rule.siteId) && <option value={rule.siteId}>{rule.siteId ? 'Removed site' : 'No site yet'}</option>}
+                  {data.cyberSites.map((s) => (
+                    <option key={s.id} value={s.id}>
+                      {s.name}
+                    </option>
+                  ))}
+                </Select>
+              </label>
+              <NumberField label="Count ≥" value={rule.count} min={1} max={9999} suffix={data.cyberSites.find((s) => s.id === rule.siteId)?.unit} onChange={(n) => patch({ count: n })} />
+            </>
+          )}
           {rule.kind === 'checklist' && <p className="text-[13px] text-txt-secondary">{steps ? `Checks itself when the ${steps} steps above are done.` : 'Add checklist steps above.'}</p>}
           {rule.kind === 'tasks-linked' && (
             <div className="flex w-full flex-col gap-1.5">

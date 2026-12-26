@@ -1,4 +1,5 @@
 import { isHHmm, isISODate } from '@/lib/dates'
+import { siteUrl } from '@/lib/cyber'
 import { normalizeAppData, isAutoProgress } from './normalize'
 import { NEETCODE_TOTAL, SCHEMA_VERSION, type AppData } from './types'
 
@@ -100,6 +101,8 @@ export function validateAppData(input: unknown): ValidationResult {
     ),
     validateBooks(input.books),
     validateNeetcode(input.neetcode),
+    // Cyber sites: optional (added later)
+    input.cyberSites === undefined ? null : checkArray(input, 'cyberSites', (s) => isStr(s.name) && isStr(s.url) && siteUrl(s.url) !== null),
     input.roadmap === undefined || (isObj(input.roadmap) && (input.roadmap.tracks === undefined || Array.isArray(input.roadmap.tracks))) ? null : 'The roadmap settings are not valid.',
   ].filter(Boolean)
   if (errors.length) return { ok: false, error: errors[0] as string }

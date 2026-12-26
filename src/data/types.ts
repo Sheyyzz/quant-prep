@@ -118,7 +118,7 @@ export interface DrillRanges {
  * Auto-complete rule, stored as a string (see `src/lib/milestones.ts`):
  * 'none' · 'zetamac:<n>' (legacy: n < 50 best ≥ n, n ≥ 50 five runs in a row ≥ n) · 'zetamac:best:<n>' ·
  * 'zetamac:streak:<runs>:<n>' · 'neetcode:<n>' · 'book:<id>' (100 %) · 'book:<id>:<pct>' ·
- * 'hours:<subjectId>:<h>' · 'tasks:linked' · 'tasks:<subjectId|any>:<n>' · 'checklist'.
+ * 'hours:<subjectId>:<h>' · 'tasks:linked' · 'tasks:<subjectId|any>:<n>' · 'site:<cyberSiteId>:<n>' · 'checklist'.
  */
 export type AutoProgress = string
 
@@ -214,6 +214,24 @@ export interface NeetcodeEntry {
 
 export const NEETCODE_TOTAL = 150
 
+/** A practice site of the Cyber tab. Progress is a count typed in by hand (sites can't be read from here). */
+export interface CyberSite {
+  id: string
+  name: string
+  /** http(s) only. */
+  url: string
+  description?: string
+  /** Short category shown on the card ("Web", "Machines"). */
+  category?: string
+  /** What is counted: "labs", "machines"… */
+  unit: string
+  count: number
+  /** Optional target for the count. */
+  goal?: number
+  /** In progress (card) or up next (row). */
+  active: boolean
+}
+
 export const SCHEMA_VERSION = 2
 
 export interface AppData {
@@ -230,6 +248,8 @@ export interface AppData {
   neetcode: NeetcodeEntry[]
   /** Tracks, focus panel, countdowns, extra months and templates of the roadmap. */
   roadmap: RoadmapConfig
+  /** Practice sites of the Cyber tab, in display order. */
+  cyberSites: CyberSite[]
 }
 
 export type CollectionKey = Exclude<keyof AppData, 'version' | 'profile' | 'books' | 'neetcode' | 'roadmap'>
@@ -244,4 +264,5 @@ export const DATA_KEYS: (keyof AppData)[] = [
   'books',
   'neetcode',
   'roadmap',
+  'cyberSites',
 ]
