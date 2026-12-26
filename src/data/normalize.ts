@@ -1,10 +1,11 @@
 import { hhmmFromMinutes, minutesOf } from '@/lib/dates'
 import { DEFAULT_CONFIG, OPS, rangesOf } from '@/lib/drill'
-import { defaultRoadmap } from './defaults'
-import { NEETCODE_TOTAL, SCHEMA_VERSION, type AppData, type Profile, type RoadmapConfig, type AutoProgress, type BookProgress, type DrillScore, type LegacyLogEntry, type Milestone, type NeetcodeEntry, type Session, type Subject, type Task } from './types'
+import { siteUrl } from '@/lib/cyber'
+import { CYBER_MILESTONES, DEFAULT_CYBER_SITES, DEFAULT_FOCUS, defaultRoadmap } from './defaults'
+import { NEETCODE_TOTAL, SCHEMA_VERSION, type AppData, type CyberSite, type Profile, type RoadmapConfig, type AutoProgress, type BookProgress, type DrillScore, type LegacyLogEntry, type Milestone, type NeetcodeEntry, type Session, type Subject, type Task } from './types'
 
 const AUTO =
-  /^(none|zetamac50|zetamac:\d{1,3}|zetamac:best:\d{1,3}|zetamac:streak:\d{1,2}:\d{1,3}|neetcode:\d{1,3}|book:[a-z0-9-]+(:\d{1,3})?|hours:[\w-]+:\d{1,4}|tasks:linked|tasks:[\w-]+:\d{1,4}|checklist)$/
+  /^(none|zetamac50|zetamac:\d{1,3}|zetamac:best:\d{1,3}|zetamac:streak:\d{1,2}:\d{1,3}|neetcode:\d{1,3}|book:[a-z0-9-]+(:\d{1,3})?|hours:[\w-]+:\d{1,4}|tasks:linked|tasks:[\w-]+:\d{1,4}|site:[\w-]+:\d{1,4}|checklist)$/
 
 export function isAutoProgress(v: unknown): v is AutoProgress {
   return typeof v === 'string' && AUTO.test(v)
@@ -104,6 +105,56 @@ export function normalizeNeetcode(list: unknown): NeetcodeEntry[] {
     .sort((a, b) => a.date.localeCompare(b.date))
 }
 
+const count = (v: unknown) => (typeof v === 'number' && Number.isFinite(v) ? Math.max(0, Math.min(9999, Math.round(v))) : 0)
+
+/** Cyber sites: the default list when missing (added later); entries without a name or an http(s) link are dropped. */
+export function normalizeCyberSites(raw: unknown): CyberSite[] {
+  if (!Array.isArray(raw)) return DEFAULT_CYBER_SITES.map((s) => ({ ...s }))
+  const seen = new Set<string>()
+  return raw.filter(isRecord).flatMap((s) => {
+    const url = siteUrl(str(s.url))
+    if (!str(s.id) || !str(s.name) || !url || seen.has(str(s.id))) return []
+    seen.add(str(s.id))
+    return [{ id: str(s.id), name: str(s.name), url, description: str(s.description) || undefined, category: str(s.category) || undefined, unit: str(s.unit) || 'challenges', count: count(s.count), goal: count(s.goal) || undefined, active: s.active === true }]
+  })
+}
+
+/** Cyber milestones of the first default roadmap: id → title, description. */
+const OLD_CYBER: Record<string, [string, string]> = {
+  'ms-portswigger-1': ['PortSwigger Academy — SQLi & XSS', 'All apprentice + practitioner labs for both topics.'],
+  'ms-ctf-1': ['First CTF (team)', 'Play a weekend CTF and write up 3 challenges.'],
+  'ms-portswigger-2': ['PortSwigger Academy — full apprentice path', 'Auth, access control, SSRF, deserialization.'],
+  'ms-ctf-2': ['CTF top 25%', 'Finish in the top quarter of a rated CTFtime event.'],
+}
+const OLD_CYBER_FOCUS = 'Core|Web security, networking, Linux, scripting|Labs|PortSwigger Web Security Academy|Competitions|CTFs on CTFtime, write-ups|Practice|NeetCode 150 + mock interviews'
+
+/**
+ * Data from before the Cyber tab gets the cyber roadmap built around its sites, once. Only untouched
+ * defaults are replaced: milestones that were checked, edited or added by hand stay, as do other tracks.
+ */
+function upgradeCyberRoadmap(milestones: Milestone[], roadmap: RoadmapConfig): { milestones: Milestone[]; roadmap: RoadmapConfig } {
+  if (!roadmap.tracks.some((t) => t.id === 'cyber')) return { milestones, roadmap }
+  const onlyCyber = (m: Milestone) => m.tracks.length === 1 && m.tracks[0] === 'cyber'
+  const untouched = (m: Milestone) =>
+    m.id in OLD_CYBER && !m.done && onlyCyber(m) && m.title === OLD_CYBER[m.id][0] && m.description === OLD_CYBER[m.id][1] && !m.targetDate && !m.checklist && !m.taskIds && (!m.autoProgress || m.autoProgress === 'none')
+  const kept = milestones
+    .filter((m) => !untouched(m))
+    // NeetCode 150 leaves the cyber track; it stays on the others.
+    .map((m) => (m.id === 'ms-neetcode-150' && m.tracks.length > 1 ? { ...m, tracks: m.tracks.filter((t) => t !== 'cyber') } : m))
+  const ids = new Set(kept.map((m) => m.id))
+  const added = CYBER_MILESTONES.filter((m) => !ids.has(m.id)).map((m, i) => ({ ...m, checklist: m.checklist?.map((c) => ({ ...c })), done: false, order: 1000 + i }))
+  // Orders are renumbered per month so the new ones land after what is already there.
+  const perMonth = new Map<string, number>()
+  const list = sortMilestones([...kept, ...added]).map((m) => {
+    const order = perMonth.get(m.month) ?? 0
+    perMonth.set(m.month, order + 1)
+    return { ...m, order }
+  })
+  const focusText = (roadmap.focus.cyber ?? []).map((f) => `${f.label}|${f.value}`).join('|')
+  const focus = focusText === OLD_CYBER_FOCUS ? { ...roadmap.focus, cyber: DEFAULT_FOCUS.cyber.map((f) => ({ ...f })) } : roadmap.focus
+  return { milestones: list, roadmap: { ...roadmap, focus } }
+}
+
 const MIGRATED_START = 18 * 60 // stacked from 18:00
 const DAY_LAST_MIN = 23 * 60 + 59
 
@@ -166,6 +217,8 @@ export function normalizeAppData(raw: AppData | (Omit<AppData, 'version'> & { ve
   const data = raw as AppData & { logs?: LegacyLogEntry[] }
   const subjects = data.subjects ?? []
   const { logs, ...rest } = data
+  const rawSites = (data as { cyberSites?: unknown }).cyberSites
+  const plan = { milestones: normalizeMilestones(data.milestones ?? []), roadmap: normalizeRoadmap((data as { roadmap?: unknown }).roadmap, data.profile) }
   return {
     ...rest,
     version: SCHEMA_VERSION,
@@ -173,18 +226,18 @@ export function normalizeAppData(raw: AppData | (Omit<AppData, 'version'> & { ve
     sessions: migrateSessions(data.sessions ?? [], Array.isArray(logs) ? logs : [], subjects),
     tasks: (data.tasks ?? []).map(dropPriority),
     drills: (data.drills ?? []).map(migrateDrill),
-    milestones: normalizeMilestones(data.milestones ?? []),
+    ...(rawSites === undefined ? upgradeCyberRoadmap(plan.milestones, plan.roadmap) : plan),
     books: normalizeBooks(data.books),
     neetcode: normalizeNeetcode((data as { neetcode?: unknown }).neetcode),
-    roadmap: normalizeRoadmap((data as { roadmap?: unknown }).roadmap, data.profile),
+    cyberSites: normalizeCyberSites(rawSites),
   }
 }
 
 /** True when stored data predates the current schema and must be rewritten once migrated. */
-export function needsMigration(raw: { version?: unknown; logs?: unknown; drills?: unknown; roadmap?: unknown }): boolean {
+export function needsMigration(raw: { version?: unknown; logs?: unknown; drills?: unknown; roadmap?: unknown; cyberSites?: unknown }): boolean {
   const drills = Array.isArray(raw.drills) ? (raw.drills as DrillScore[]) : []
   const oldDrill = drills.some((d) => !!d && typeof d === 'object' && (!d.ops?.length || (d.source !== 'zetamac' && !d.ranges)))
-  return raw.version !== SCHEMA_VERSION || raw.logs !== undefined || oldDrill || raw.roadmap === undefined
+  return raw.version !== SCHEMA_VERSION || raw.logs !== undefined || oldDrill || raw.roadmap === undefined || raw.cyberSites === undefined
 }
 
 /** Milestones sorted by month, then order. */

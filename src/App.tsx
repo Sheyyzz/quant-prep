@@ -9,6 +9,7 @@ const TasksPage = lazy(() => import('./pages/Tasks'))
 const ZetamacPage = lazy(() => import('./pages/Zetamac'))
 const RoadmapPage = lazy(() => import('./pages/Roadmap'))
 const NeetCodePage = lazy(() => import('./pages/NeetCode'))
+const CyberPage = lazy(() => import('./pages/Cyber'))
 const LibraryPage = lazy(() => import('./pages/Library'))
 const SettingsPage = lazy(() => import('./pages/Settings'))
 
@@ -32,6 +33,7 @@ export default function App() {
             ['tasks', TasksPage],
             ['zetamac', ZetamacPage],
             ['neetcode', NeetCodePage],
+            ['cyber', CyberPage],
             ['library', LibraryPage],
             ['roadmap', RoadmapPage],
             ['settings', SettingsPage],

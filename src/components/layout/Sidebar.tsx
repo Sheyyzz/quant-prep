@@ -111,7 +111,7 @@ export function MobileNav() {
   return (
     <nav
       aria-label="Main"
-      className="fixed inset-x-0 bottom-0 z-40 flex items-center justify-between gap-1 border-t border-border bg-white/95 px-2 pb-[max(0.5rem,env(safe-area-inset-bottom))] pt-2 backdrop-blur lg:hidden"
+      className="fixed inset-x-0 bottom-0 z-40 flex items-center justify-between gap-0.5 border-t border-border bg-white/95 px-2 pb-[max(0.5rem,env(safe-area-inset-bottom))] pt-2 backdrop-blur lg:hidden"
     >
       {[...NAV, { to: '/settings', label: 'Settings', icon: Settings2 }].map(({ to, label, icon: Icon }) => (
         <NavLink
@@ -121,7 +121,7 @@ export function MobileNav() {
           aria-label={label}
           className={({ isActive }) =>
             cn(
-              'grid size-10 place-items-center rounded-md transition-colors [&_svg]:size-5',
+              'grid h-10 min-w-0 max-w-10 flex-1 place-items-center rounded-md transition-colors [&_svg]:size-5',
               isActive ? 'bg-hover text-ink' : 'text-txt-tertiary hover:text-ink',
             )
           }

@@ -1,6 +1,6 @@
 import { addDays, startOfWeek, subDays } from 'date-fns'
 import { hhmmFromMinutes, toISODate, WEEK_OPTS } from '@/lib/dates'
-import { SCHEMA_VERSION, type AppData, type FocusItem, type RoadmapConfig, type RoadmapTrack, type DrillRanges, type DrillScore, type Milestone, type NeetcodeEntry, type Profile, type Session, type Subject, type Task } from './types'
+import { SCHEMA_VERSION, type AppData, type CyberSite, type FocusItem, type RoadmapConfig, type RoadmapTrack, type DrillRanges, type DrillScore, type Milestone, type NeetcodeEntry, type Profile, type Session, type Subject, type Task } from './types'
 
 export const APPLICATIONS_OPEN: string = '2027-07-01'
 
@@ -62,10 +62,10 @@ export const DEFAULT_FOCUS: Record<string, FocusItem[]> = {
     ['Practice', 'Kaggle notebook + research write-up'],
   ]),
   cyber: focusRows('cyber', [
-    ['Core', 'Web security, networking, Linux, scripting'],
-    ['Labs', 'PortSwigger Web Security Academy'],
-    ['Competitions', 'CTFs on CTFtime, write-ups'],
-    ['Practice', 'NeetCode 150 + mock interviews'],
+    ['Jan – Feb', 'Web: learn on PortSwigger, apply on Hack The Box'],
+    ['March', 'CTF: Root-Me and CryptoHack, then play as a team'],
+    ['Apr – May', 'Binary: learn on pwn.college, apply on crackmes.one'],
+    ['Method', '30–45 min alone, then one hint; 5 lines of notes each time'],
   ]),
 }
 
@@ -84,24 +84,54 @@ export function defaultRoadmap(profile: Profile = DEFAULT_PROFILE): RoadmapConfi
 
 type MilestoneSeed = Omit<Milestone, 'done' | 'doneAt' | 'order'>
 
-export const DEFAULT_MILESTONES: MilestoneSeed[] = [
+/** Cyber track, built around the sites of the Cyber tab: web first, then a CTF, then binary and reversing. */
+export const CYBER_MILESTONES: MilestoneSeed[] = [
+  { id: 'ms-cy-web-1', month: '2027-01', tracks: ['cyber'], title: 'PortSwigger — SQLi & XSS', description: '12 practitioner labs across both topics.', autoProgress: 'site:portswigger:12' },
+  { id: 'ms-cy-htb-1', month: '2027-01', tracks: ['cyber'], title: 'Hack The Box — first 2 machines', description: 'Easy machines, one session a week. A hint is fine after 45 minutes stuck.', autoProgress: 'site:htb:2' },
+  { id: 'ms-cy-web-2', month: '2027-02', tracks: ['cyber'], title: 'PortSwigger — access control & SSRF', description: '30 practitioner labs in total.', autoProgress: 'site:portswigger:30' },
+  { id: 'ms-cy-htb-2', month: '2027-02', tracks: ['cyber'], title: 'Hack The Box — 5 machines', description: 'At least 2 of them without a write-up.', autoProgress: 'site:htb:5' },
+  { id: 'ms-cy-rootme', month: '2027-03', tracks: ['cyber'], title: 'Root-Me — 10 challenges', description: 'CTF warm-up on your weakest topics.', autoProgress: 'site:root-me:10' },
+  { id: 'ms-cy-crypto', month: '2027-03', tracks: ['cyber'], title: 'CryptoHack — 10 challenges', description: 'Modular arithmetic and RSA basics: crypto comes up in most CTFs.', autoProgress: 'site:cryptohack:10' },
+  { id: 'ms-ctf-1', month: '2027-03', tracks: ['cyber'], title: 'First CTF (team)', description: 'Pick a weekend event on CTFtime.', autoProgress: 'checklist', checklist: [
+    { id: 'ctf1-team', text: 'Find a team and an event', done: false },
+    { id: 'ctf1-play', text: 'Play the CTF', done: false },
+    { id: 'ctf1-write', text: 'Write up 3 challenges', done: false },
+    { id: 'ctf1-read', text: 'Read write-ups of the ones you missed', done: false },
+  ] },
+  { id: 'ms-cy-pwn-1', month: '2027-04', tracks: ['cyber'], title: 'pwn.college — 30 challenges', description: 'Modules in order: assembly, debugging, reverse engineering.', autoProgress: 'site:pwn-college:30' },
+  { id: 'ms-cy-rev-1', month: '2027-04', tracks: ['cyber'], title: 'crackmes.one — first 3', description: 'Easy ones, with Ghidra, inside a VM.', autoProgress: 'site:crackmes:3' },
+  { id: 'ms-cy-pwn-2', month: '2027-05', tracks: ['cyber'], title: 'pwn.college — 60 challenges', description: 'On to memory errors and shellcode.', autoProgress: 'site:pwn-college:60' },
+  { id: 'ms-cy-htb-3', month: '2027-05', tracks: ['cyber'], title: 'Hack The Box — 10 machines', description: 'Including your first Medium ones.', autoProgress: 'site:htb:10' },
+  { id: 'ms-ctf-2', month: '2027-05', tracks: ['cyber'], title: 'CTF top 25%', description: 'Finish in the top quarter of a rated CTFtime event.' },
+  { id: 'ms-cy-writeups', month: '2027-06', tracks: ['cyber'], title: '5 write-ups online', description: 'Your best machines, labs and CTF challenges, linked from your CV. Retired machines only for Hack The Box.' },
+]
+
+const QUANT_MILESTONES: MilestoneSeed[] = [
   { id: 'ms-greenbook-1', month: '2027-01', tracks: ['trader', 'researcher', 'dev'], title: 'Green Book — chapters 1–3', description: 'Brain teasers, calculus & linear algebra, probability theory basics.' },
   { id: 'ms-zetamac-35', month: '2027-01', tracks: ['trader', 'researcher'], title: 'Zetamac 35+', description: 'Best classic score of 35 or more (Zetamac tab, classic settings, or zetamac.com).', autoProgress: 'zetamac:35' },
-  { id: 'ms-portswigger-1', month: '2027-01', tracks: ['cyber'], title: 'PortSwigger Academy — SQLi & XSS', description: 'All apprentice + practitioner labs for both topics.' },
   { id: 'ms-neetcode-50', month: '2027-02', tracks: ['dev', 'trader', 'researcher'], title: 'NeetCode 150 — first 50', description: 'Arrays, two pointers, sliding window, stack, binary search.', autoProgress: 'neetcode:50' },
   { id: 'ms-greenbook-full', month: '2027-02', tracks: ['trader', 'researcher', 'dev'], title: 'Green Book — full', description: 'Every section solved — tracked in the Library.', autoProgress: 'book:green-book' },
   { id: 'ms-heard', month: '2027-03', tracks: ['trader', 'researcher'], title: 'Heard on the Street', description: 'Quantitative questions, all sections, with timed redo.' },
-  { id: 'ms-ctf-1', month: '2027-03', tracks: ['cyber'], title: 'First CTF (team)', description: 'Play a weekend CTF and write up 3 challenges.' },
   { id: 'ms-zetamac-50', month: '2027-04', tracks: ['trader', 'researcher'], title: 'Zetamac 50+', description: '5 classic runs in a row at 50+ (Zetamac tab, classic settings, or zetamac.com).', autoProgress: 'zetamac:50' },
   { id: 'ms-natenberg', month: '2027-04', tracks: ['trader'], title: 'Natenberg — Option Volatility & Pricing', description: 'Parts I–III, Greeks and volatility trading strategies.' },
   { id: 'ms-shreve', month: '2027-04', tracks: ['researcher'], title: 'Shreve — Stochastic Calculus I', description: 'Binomial model, martingales, risk-neutral pricing.' },
-  { id: 'ms-portswigger-2', month: '2027-04', tracks: ['cyber'], title: 'PortSwigger Academy — full apprentice path', description: 'Auth, access control, SSRF, deserialization.' },
-  { id: 'ms-neetcode-150', month: '2027-05', tracks: ['dev', 'trader', 'researcher', 'cyber'], title: 'NeetCode 150 — complete', description: 'Trees, graphs, DP, heaps, intervals.', autoProgress: 'neetcode:150' },
+  { id: 'ms-neetcode-150', month: '2027-05', tracks: ['dev', 'trader', 'researcher'], title: 'NeetCode 150 — complete', description: 'Trees, graphs, DP, heaps, intervals.', autoProgress: 'neetcode:150' },
   { id: 'ms-cpp', month: '2027-05', tracks: ['dev'], title: 'Low-latency C++ project', description: 'Order book + matching engine with benchmarks.' },
-  { id: 'ms-ctf-2', month: '2027-05', tracks: ['cyber'], title: 'CTF top 25%', description: 'Finish in the top quarter of a rated CTFtime event.' },
   { id: 'ms-mock-1', month: '2027-06', tracks: [], title: 'Mock interviews ×5', description: 'Book 5 mocks with peers, keep feedback in the session notes.' },
   { id: 'ms-cv', month: '2027-06', tracks: [], title: 'CV & applications list ready', description: 'One-page CV reviewed, 30 firms shortlisted with deadlines.' },
   { id: 'ms-apply', month: '2027-07', tracks: [], title: 'Applications open — apply', description: 'Submit the first wave of applications on day one.' },
+]
+
+export const DEFAULT_MILESTONES: MilestoneSeed[] = [...QUANT_MILESTONES, ...CYBER_MILESTONES]
+
+/** Sites of the Cyber tab; ids are used by their logos and by the 'site:<id>:<n>' milestone rules. */
+export const DEFAULT_CYBER_SITES: CyberSite[] = [
+  { id: 'htb', name: 'Hack The Box', url: 'https://app.hackthebox.com', category: 'Machines', description: 'Full machines, from first foothold to root. Easy ones first, then Medium.', unit: 'machines', count: 0, goal: 10, active: true },
+  { id: 'portswigger', name: 'PortSwigger Academy', url: 'https://portswigger.net/web-security', category: 'Web', description: 'Practitioner labs: access control, SSRF, XSS, SQL injection.', unit: 'labs', count: 0, goal: 30, active: true },
+  { id: 'pwn-college', name: 'pwn.college', url: 'https://pwn.college', category: 'Binary', description: 'Binary exploitation and reverse engineering, from the basics.', unit: 'challenges', count: 0, goal: 60, active: false },
+  { id: 'crackmes', name: 'crackmes.one', url: 'https://crackmes.one', category: 'Reverse', description: 'Small reversing puzzles with Ghidra. Run them in a VM.', unit: 'crackmes', count: 0, goal: 3, active: false },
+  { id: 'cryptohack', name: 'CryptoHack', url: 'https://cryptohack.org', category: 'Crypto', description: 'Cryptography through maths: modular arithmetic, RSA, curves.', unit: 'challenges', count: 0, goal: 10, active: false },
+  { id: 'root-me', name: 'Root-Me', url: 'https://www.root-me.org', category: 'Mixed', description: 'Pick a topic to sharpen before a CTF.', unit: 'challenges', count: 0, goal: 10, active: false },
 ]
 
 export function defaultMilestones(): Milestone[] {
@@ -109,7 +139,7 @@ export function defaultMilestones(): Milestone[] {
   return DEFAULT_MILESTONES.map((m) => {
     const order = perMonth.get(m.month) ?? 0
     perMonth.set(m.month, order + 1)
-    return { ...m, order, done: false }
+    return { ...m, checklist: m.checklist?.map((c) => ({ ...c })), order, done: false }
   })
 }
 
@@ -126,6 +156,7 @@ export function emptyData(profile: Profile = DEFAULT_PROFILE): AppData {
     books: {},
     neetcode: [],
     roadmap: defaultRoadmap(profile),
+    cyberSites: DEFAULT_CYBER_SITES.map((s) => ({ ...s })),
   }
 }
 
@@ -279,5 +310,8 @@ export function demoData(today = new Date(), profile: Profile = DEFAULT_PROFILE)
     return { date: at.toISOString(), solved }
   })
 
-  return { version: SCHEMA_VERSION, profile, subjects: DEFAULT_SUBJECTS.map((s) => ({ ...s })), sessions, tasks, drills, milestones, books, neetcode, roadmap: defaultRoadmap(profile) }
+  const demoCounts: Record<string, number> = { htb: 1, portswigger: 6, cryptohack: 3 }
+  const cyberSites = DEFAULT_CYBER_SITES.map((s) => ({ ...s, count: demoCounts[s.id] ?? 0 }))
+
+  return { version: SCHEMA_VERSION, profile, subjects: DEFAULT_SUBJECTS.map((s) => ({ ...s })), sessions, tasks, drills, milestones, books, neetcode, roadmap: defaultRoadmap(profile), cyberSites }
 }
